@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Hidráulica reversible · Simulador</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand"><span class="mark" aria-hidden="true">≈</span> Hidráulica reversible</div>
+    <span class="header-detail">125 MVA <span>·</span> 18 kV <span>·</span> 60 Hz</span>
+  </header>
+  <main>
+    <header class="intro">
+      <div><h1>Simulador de la unidad</h1><p>Respuesta dinámica de una bomba-turbina síncrona conectada a la red.</p></div>
+    </header>
+    <div class="layout">
+      <aside class="panel controls">
+        <h2>Escenario</h2>
+        <form id="settings">
+          <label for="mode">Modo operativo</label>
+          <select id="mode" name="mode">
+            <option value="generation">Generación</option>
+            <option value="pumping">Bombeo</option>
+            <option value="condenser">Compensación síncrona</option>
+          </select>
+          <label for="event">Perturbación</label>
+          <select id="event" name="event">
+            <option value="voltage">Tensión de red</option>
+            <option value="frequency">Frecuencia de red</option>
+            <option value="flow">Caudal</option>
+          </select>
+          <label for="step" id="step-label">Escalón (%)</label>
+          <input id="step" name="step" type="number" step="any" required>
+          <div class="input-grid">
+            <div><label for="event_time">Inicio (s)</label><input id="event_time" name="event_time" type="number" value="2" min="0.1" step="any" required></div>
+            <div><label for="duration">Duración (s)</label><input id="duration" name="duration" type="number" value="15" min="4" max="60" step="any" required></div>
+          </div>
+          <details>
+            <summary>Parámetros de la unidad y de la red</summary>
+            <label for="inertia">Inercia H (s)</label><input id="inertia" name="inertia" type="number" value="3.5" min="1" max="12" step="any" required>
+            <label for="grid_x">Reactancia de red (pu)</label><input id="grid_x" name="grid_x" type="number" value="0.20" min="0.05" max="0.45" step="any" required>
+          </details>
+          <button class="run" type="submit">Ejecutar simulación <span aria-hidden="true">→</span></button>
+          <p id="status" role="status" aria-live="polite"></p>
+        </form>
+      </aside>
+      <section aria-label="Resultados" class="results">
+        <div class="metrics">
+          <div class="panel metric"><span>Potencia activa inicial</span><strong id="initial_active">—</strong><small>MW</small></div>
+          <div class="panel metric"><span>Potencia reactiva inicial</span><strong id="initial_reactive">—</strong><small>MVAr</small></div>
+          <div class="panel metric"><span>Tensión terminal mínima</span><strong id="voltage_min">—</strong><small>pu</small></div>
+        </div>
+        <section class="panel response">
+          <div class="chart-header">
+            <div><h2 id="chart-title">Respuesta temporal</h2><p id="scenario">—</p></div>
+            <select id="signal" aria-label="Variable del gráfico">
+              <option value="active">Potencia activa</option>
+              <option value="reactive">Potencia reactiva</option>
+              <option value="terminal">Tensión terminal</option>
+              <option value="speed">Velocidad</option>
+              <option value="excitation">Excitación</option>
+              <option value="angle">Ángulo del rotor</option>
+              <option value="flow">Caudal</option>
+              <option value="current">Corriente</option>
+            </select>
+          </div>
+          <div class="plot"><canvas id="chart" role="img" aria-label="Serie temporal"></canvas><output id="cursor" hidden></output></div>
+          <div class="chart-footer"><span class="legend">Respuesta de la unidad</span><span class="legend event">Perturbación</span><a id="download" download="simulacion.csv" hidden>Descargar CSV ↓</a></div>
+          <p id="warning" hidden></p>
+        </section>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

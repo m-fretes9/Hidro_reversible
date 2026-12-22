@@ -10,6 +10,11 @@ from model import simulate
 
 
 class Handler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        if self.command in ("GET", "HEAD"):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def do_POST(self):
         if self.path != "/api/simulate":
             self.send_error(404)

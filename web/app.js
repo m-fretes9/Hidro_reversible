@@ -6,12 +6,17 @@ const mode = byId("mode");
 const eventInput = byId("event");
 const step = byId("step");
 const signal = byId("signal");
-const canvas = byId("chart");
-const cursor = byId("cursor");
-const context = canvas.getContext("2d");
+const charts = Array.from(document.querySelectorAll(".plot"), (plot) => {
+  const canvas = plot.querySelector("canvas");
+  return { canvas, context: canvas.getContext("2d"), cursor: plot.querySelector("output") };
+});
 const units = {
   active: "MW", reactive: "MVAr", terminal: "pu", speed: "pu",
   excitation: "pu", angle: "°", flow: "m³/s", current: "pu",
+};
+const labels = {
+  active: "Potencia activa", reactive: "Potencia reactiva",
+  terminal: "Tensión terminal", speed: "Velocidad",
 };
 const eventSettings = {
   voltage: [-3, -10, 10, "%"], frequency: [-0.15, -1, 1, "Hz"], flow: [10, -25, 25, "%"],
@@ -20,7 +25,6 @@ const format = (value, digits = 2) => value.toLocaleString("es", { maximumFracti
 let result;
 let csvUrl;
 let marker;
-let chartRange;
 
 function updateEvent() {
   const flowOption = [...eventInput.options].find((option) => option.value === "flow");
@@ -33,11 +37,15 @@ function updateEvent() {
   byId("step-label").textContent = `Escalón (${unit})`;
 }
 
-function draw() {
-  if (!result) return;
-  const { time, [signal.value]: values } = result.series;
+function drawChart(chart) {
+  const { canvas, context, cursor } = chart;
+  const seriesKey = canvas.dataset.signal || signal.value;
+  const unit = units[seriesKey];
+  const label = labels[seriesKey] || signal.selectedOptions[0].text;
+  const { time, [seriesKey]: values } = result.series;
   const ratio = window.devicePixelRatio || 1;
   const { width, height } = canvas.getBoundingClientRect();
+  if (!width || !height) return;
   canvas.width = width * ratio;
   canvas.height = height * ratio;
   context.scale(ratio, ratio);
@@ -53,12 +61,12 @@ function draw() {
   const high = max + padding;
   const x = (value) => left + value / end * (right - left);
   const y = (value) => bottom - (value - low) / (high - low) * (bottom - top);
-  chartRange = { left, right, end };
+  chart.range = { left, right, end };
 
   context.font = "11px system-ui";
   context.fillStyle = "#a7bbc9";
   context.textAlign = "right";
-  context.fillText(units[signal.value], left - 8, top - 9);
+  context.fillText(unit, left - 8, top - 9);
   const digits = Math.min(8, Math.max(1, 1 - Math.floor(Math.log10((high - low) / 4))));
   for (let row = 0; row <= 4; row += 1) {
     const level = low + (high - low) * row / 4;
@@ -87,7 +95,7 @@ function draw() {
   context.beginPath();
   context.moveTo(x(time[0]), y(values[0]));
   for (let i = 1; i < time.length; i += 1) {
-    if (time[i] === result.event_time && signal.value === "flow") {
+    if (time[i] === result.event_time && seriesKey === "flow") {
       context.lineTo(x(time[i]), y(values[i - 1]));
     }
     context.lineTo(x(time[i]), y(values[i]));
@@ -95,19 +103,31 @@ function draw() {
   context.strokeStyle = "#72e3cb";
   context.lineWidth = 2.3;
   context.stroke();
+  cursor.hidden = marker === undefined;
   if (marker !== undefined) {
+    const position = x(time[marker]);
     context.beginPath();
-    context.arc(x(time[marker]), y(values[marker]), 3.8, 0, 2 * Math.PI);
+    context.strokeStyle = "#a7bbc9";
+    context.lineWidth = 1;
+    context.moveTo(position, top);
+    context.lineTo(position, bottom);
+    context.stroke();
+    context.beginPath();
+    context.arc(position, y(values[marker]), 3.8, 0, 2 * Math.PI);
     context.fillStyle = "#72e3cb";
     context.fill();
+    cursor.textContent = `${format(time[marker], 2)} s · ${format(values[marker], 6)} ${unit}`;
   }
-  canvas.setAttribute("aria-label", `${signal.selectedOptions[0].text}, rango de ${format(min, 6)} a ${format(max, 6)} ${units[signal.value]}`);
+  canvas.setAttribute("aria-label", `${label}, rango de ${format(min, 6)} a ${format(max, 6)} ${unit}`);
+}
+
+function draw() {
+  if (result) charts.forEach(drawChart);
 }
 
 function updateResults(data, label, eventLabel) {
   result = data;
   marker = undefined;
-  cursor.hidden = true;
   for (const id of ["initial_active", "initial_reactive", "voltage_min"]) {
     byId(id).textContent = format(data.summary[id], id === "voltage_min" ? 3 : 1);
   }
@@ -137,7 +157,9 @@ form.addEventListener("submit", async (event) => {
   const status = byId("status");
   const button = form.querySelector("button");
   const spec = Object.fromEntries(new FormData(form));
-  for (const key of ["step", "duration", "event_time", "inertia", "grid_x"]) spec[key] = Number(spec[key]);
+  for (const input of form.querySelectorAll('input[type="number"]')) {
+    spec[input.name] = input.valueAsNumber;
+  }
   const label = mode.selectedOptions[0].text;
   const eventLabel = eventInput.selectedOptions[0].text;
   button.disabled = true;
@@ -156,32 +178,35 @@ form.addEventListener("submit", async (event) => {
     button.disabled = false;
   }
 });
+form.addEventListener("invalid", (event) => {
+  const group = event.target.closest("details");
+  if (group) group.open = true;
+}, true);
 mode.addEventListener("change", () => {
   if (mode.value === "condenser" && eventInput.value === "flow") updateEvent();
   else [...eventInput.options].find((option) => option.value === "flow").disabled = mode.value === "condenser";
 });
 eventInput.addEventListener("change", updateEvent);
-signal.addEventListener("change", () => {
-  marker = undefined;
-  cursor.hidden = true;
-  draw();
-});
-canvas.addEventListener("pointermove", (event) => {
-  if (!result || !chartRange) return;
-  const { left, right, end } = chartRange;
-  const fraction = Math.max(0, Math.min(1, (event.offsetX - left) / (right - left)));
-  const target = fraction * end;
-  const { time, [signal.value]: values } = result.series;
-  marker = time.reduce((closest, value, index) => Math.abs(value - target) < Math.abs(time[closest] - target) ? index : closest, 0);
-  cursor.textContent = `${format(time[marker], 2)} s · ${format(values[marker], 6)} ${units[signal.value]}`;
-  cursor.hidden = false;
-  draw();
-});
-canvas.addEventListener("pointerleave", () => {
-  marker = undefined;
-  cursor.hidden = true;
-  draw();
-});
-new ResizeObserver(draw).observe(canvas);
+signal.addEventListener("change", draw);
+const observer = new ResizeObserver(draw);
+for (const chart of charts) {
+  observer.observe(chart.canvas);
+  chart.canvas.addEventListener("pointermove", (event) => {
+    if (!result || !chart.range) return;
+    const { left, right, end } = chart.range;
+    const fraction = Math.max(0, Math.min(1, (event.offsetX - left) / (right - left)));
+    const target = fraction * end;
+    const { time } = result.series;
+    const closest = time.reduce((best, value, index) =>
+      Math.abs(value - target) < Math.abs(time[best] - target) ? index : best, 0);
+    if (closest === marker) return;
+    marker = closest;
+    draw();
+  });
+  chart.canvas.addEventListener("pointerleave", () => {
+    marker = undefined;
+    draw();
+  });
+}
 updateEvent();
 form.requestSubmit();

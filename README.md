@@ -13,7 +13,7 @@ python -m pip install -r requirements.txt
 python server.py
 ```
 
-Abre <http://127.0.0.1:3000>. Selecciona un modo y una perturbación. Puedes consultar las series de potencia activa y reactiva, velocidad, tensión terminal, excitación, ángulo, caudal y corriente. El CSV contiene todas las series y el gráfico muestra el instante en que se aplica el escalón.
+Abre <http://127.0.0.1:3000>. Selecciona un modo y una perturbación. Las secciones Generador, Bomba-turbina y Red permiten editar los parámetros de la simulación. Potencia activa, potencia reactiva, velocidad y tensión terminal aparecen a la vez. Los gráficos comparten el eje temporal, el instante del escalón y la lectura del cursor. La sección Variables adicionales contiene excitación, ángulo, caudal y corriente. El CSV conserva todas las series.
 
 ```sh
 python -m unittest discover -s tests -v

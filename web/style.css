@@ -32,7 +32,7 @@ form > select, form > input { margin-bottom: 8px; }
 select:focus-visible, input:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
 .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .input-grid input, details input { margin-top: 7px; }
-details { padding: 13px 0; font-size: .82rem; color: var(--muted); }
+details { padding: 10px 0; font-size: .82rem; color: var(--muted); }
 details label { margin-top: 11px; }
 summary { cursor: pointer; }
 .run { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 0; padding: 11px 12px; font-size: .87rem; font-weight: 730; color: #0a2525; background: var(--mint); cursor: pointer; }
@@ -48,10 +48,15 @@ summary { cursor: pointer; }
 .response { padding: 20px; }
 .chart-header, .chart-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .chart-header p { font-size: .83rem; margin-top: 5px; }
-.chart-header select { width: auto; max-width: 100%; }
-.plot { position: relative; height: clamp(260px, 34vw, 380px); margin-top: 17px; }
+.chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 17px; }
+.signal { min-width: 0; border: 1px solid var(--border); border-radius: 10px; padding: 12px 8px 8px; }
+.signal h3 { margin: 0 6px 6px; font-size: .9rem; }
+.plot { position: relative; height: 208px; }
+.extra-signal { margin: 8px 0; }
+.extra-signal select { width: auto; max-width: 100%; margin-block: 8px; }
+.extra-signal .plot { height: 260px; }
 canvas { width: 100%; height: 100%; display: block; }
-#cursor { position: absolute; top: 0; right: 8px; color: var(--mint); background: #0e1923; border-radius: 5px; padding: 4px 7px; pointer-events: none; font-size: .78rem; }
+.cursor { position: absolute; top: 0; right: 8px; color: var(--mint); background: #0e1923; border-radius: 5px; padding: 4px 7px; pointer-events: none; font-size: .78rem; }
 .chart-footer { justify-content: flex-start; color: var(--muted); font-size: .77rem; flex-wrap: wrap; }
 .legend::before { content: ""; display: inline-block; width: 16px; border-top: 2px solid var(--mint); margin-right: 6px; vertical-align: middle; }
 .legend.event::before { border-top: 2px dashed #ffc382; }
@@ -73,4 +78,5 @@ canvas { width: 100%; height: 100%; display: block; }
   .metric small { margin-left: 3px; }
   .chart-header { align-items: flex-start; flex-direction: column; }
   .response { padding: 12px; }
+  .chart-grid { grid-template-columns: minmax(0, 1fr); }
 }

@@ -40,8 +40,20 @@
             <div><label for="duration">Duración (s)</label><input id="duration" name="duration" type="number" value="15" min="4" max="60" step="any" required></div>
           </div>
           <details>
-            <summary>Parámetros de la unidad y de la red</summary>
+            <summary>Generador</summary>
             <label for="inertia">Inercia H (s)</label><input id="inertia" name="inertia" type="number" value="3.5" min="1" max="12" step="any" required>
+            <label for="machine_x_pu">Reactancia de máquina (pu)</label><input id="machine_x_pu" name="machine_x_pu" type="number" value="0.35" min="0.10" max="0.65" step="any" required>
+            <label for="avr_gain">Ganancia del AVR (pu/pu)</label><input id="avr_gain" name="avr_gain" type="number" value="15" min="1" max="30" step="any" required>
+            <label for="avr_time_s">Constante de tiempo del AVR (s)</label><input id="avr_time_s" name="avr_time_s" type="number" value="0.30" min="0.05" max="2" step="any" required>
+          </details>
+          <details>
+            <summary>Bomba-turbina</summary>
+            <label for="head_m">Salto efectivo (m)</label><input id="head_m" name="head_m" type="number" value="300" min="100" max="600" step="any" required>
+            <label for="turbine_efficiency">Rendimiento en generación (pu)</label><input id="turbine_efficiency" name="turbine_efficiency" type="number" value="0.90" min="0.50" max="1" step="any" required>
+            <label for="pump_efficiency">Rendimiento en bombeo (pu)</label><input id="pump_efficiency" name="pump_efficiency" type="number" value="0.88" min="0.50" max="1" step="any" required>
+          </details>
+          <details>
+            <summary>Red</summary>
             <label for="grid_x">Reactancia de red (pu)</label><input id="grid_x" name="grid_x" type="number" value="0.20" min="0.05" max="0.45" step="any" required>
           </details>
           <button class="run" type="submit">Ejecutar simulación <span aria-hidden="true">→</span></button>
@@ -57,18 +69,23 @@
         <section class="panel response">
           <div class="chart-header">
             <div><h2 id="chart-title">Respuesta temporal</h2><p id="scenario">—</p></div>
-            <select id="signal" aria-label="Variable del gráfico">
-              <option value="active">Potencia activa</option>
-              <option value="reactive">Potencia reactiva</option>
-              <option value="terminal">Tensión terminal</option>
-              <option value="speed">Velocidad</option>
+          </div>
+          <div class="chart-grid">
+            <section class="signal"><h3>Potencia activa</h3><div class="plot"><canvas data-signal="active" role="img" aria-label="Potencia activa"></canvas><output class="cursor" hidden></output></div></section>
+            <section class="signal"><h3>Potencia reactiva</h3><div class="plot"><canvas data-signal="reactive" role="img" aria-label="Potencia reactiva"></canvas><output class="cursor" hidden></output></div></section>
+            <section class="signal"><h3>Velocidad</h3><div class="plot"><canvas data-signal="speed" role="img" aria-label="Velocidad"></canvas><output class="cursor" hidden></output></div></section>
+            <section class="signal"><h3>Tensión terminal</h3><div class="plot"><canvas data-signal="terminal" role="img" aria-label="Tensión terminal"></canvas><output class="cursor" hidden></output></div></section>
+          </div>
+          <details class="extra-signal">
+            <summary>Variables adicionales</summary>
+            <select id="signal" aria-label="Variable adicional">
               <option value="excitation">Excitación</option>
               <option value="angle">Ángulo del rotor</option>
               <option value="flow">Caudal</option>
               <option value="current">Corriente</option>
             </select>
-          </div>
-          <div class="plot"><canvas id="chart" role="img" aria-label="Serie temporal"></canvas><output id="cursor" hidden></output></div>
+            <div class="plot"><canvas role="img" aria-label="Excitación"></canvas><output class="cursor" hidden></output></div>
+          </details>
           <div class="chart-footer"><span class="legend">Respuesta de la unidad</span><span class="legend event">Perturbación</span><a id="download" download="simulacion.csv" hidden>Descargar CSV ↓</a></div>
           <p id="warning" hidden></p>
         </section>

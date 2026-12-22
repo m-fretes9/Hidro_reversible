@@ -50,3 +50,40 @@ class SimulationTests(unittest.TestCase):
             with self.subTest(spec=spec):
                 with self.assertRaises(ValueError):
                     simulate(spec)
+
+    def test_hydraulic_parameters_change_flow_at_the_same_power_setpoint(self):
+        cases = (
+            ("generation", "head_m", 450, 300 / 450),
+            ("generation", "turbine_efficiency", 0.75, 0.90 / 0.75),
+            ("pumping", "pump_efficiency", 0.70, 0.70 / 0.88),
+        )
+        for mode, parameter, value, flow_ratio in cases:
+            with self.subTest(parameter=parameter):
+                baseline = simulate({"mode": mode})["series"]
+                changed = simulate({"mode": mode, parameter: value})["series"]
+                self.assertAlmostEqual(changed["flow"][0] / baseline["flow"][0], flow_ratio)
+                self.assertAlmostEqual(changed["active"][0], baseline["active"][0])
+
+    def test_electrical_parameters_change_voltage_step_response(self):
+        spec = {"mode": "generation", "event": "voltage"}
+        baseline = simulate(spec)["series"]
+        for parameter, value, signal in (
+            ("machine_x_pu", 0.5, "reactive"),
+            ("avr_gain", 5, "excitation"),
+            ("avr_time_s", 1.0, "excitation"),
+            ("inertia", 7, "speed"),
+        ):
+            with self.subTest(parameter=parameter):
+                changed = simulate({**spec, parameter: value})["series"]
+                self.assertGreater(np.ptp(np.asarray(changed[signal]) - baseline[signal]), 1e-5)
+                self.assertAlmostEqual(changed["active"][0], baseline["active"][0])
+
+    def test_equipment_controls_reject_values_outside_model_range(self):
+        cases = (
+            ("machine_x_pu", 0.05), ("avr_gain", 31), ("avr_time_s", 0),
+            ("head_m", 700), ("turbine_efficiency", 1.1), ("pump_efficiency", 0),
+        )
+        for parameter, value in cases:
+            with self.subTest(parameter=parameter):
+                with self.assertRaisesRegex(ValueError, parameter):
+                    simulate({parameter: value})

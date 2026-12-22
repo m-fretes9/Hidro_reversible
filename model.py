@@ -92,6 +92,12 @@ def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05):
     p = Parameters(
         inertia_s=number(spec, "inertia", 3.5, 1.0, 12.0),
         grid_x_pu=number(spec, "grid_x", 0.20, 0.05, 0.45),
+        machine_x_pu=number(spec, "machine_x_pu", 0.35, 0.10, 0.65),
+        avr_gain=number(spec, "avr_gain", 15.0, 1.0, 30.0),
+        avr_time_s=number(spec, "avr_time_s", 0.30, 0.05, 2.0),
+        head_m=number(spec, "head_m", 300.0, 100.0, 600.0),
+        turbine_efficiency=number(spec, "turbine_efficiency", 0.90, 0.50, 1.0),
+        pump_efficiency=number(spec, "pump_efficiency", 0.88, 0.50, 1.0),
     )
     delta, bias, flow, error = operating_point(mode, p)
     grid_voltage = 1 + step / 100 if event == "voltage" else 1.0

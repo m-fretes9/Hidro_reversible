@@ -6,7 +6,7 @@ const mode = byId("mode");
 const eventInput = byId("event");
 const step = byId("step");
 const signal = byId("signal");
-const charts = Array.from(document.querySelectorAll(".plot"), (plot) => {
+const charts = Array.from(document.querySelectorAll("#temporal-response .plot"), (plot) => {
   const canvas = plot.querySelector("canvas");
   return { canvas, context: canvas.getContext("2d"), cursor: plot.querySelector("output") };
 });
@@ -150,6 +150,7 @@ function updateResults(data, label, eventLabel) {
   byId("download").href = csvUrl;
   byId("download").hidden = false;
   draw();
+  updateOperatingView(data);
 }
 
 form.addEventListener("submit", async (event) => {

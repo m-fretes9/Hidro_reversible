@@ -7,6 +7,8 @@ import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.optimize import root
 
+from operation import diagnostic_series
+
 
 @dataclass(frozen=True)
 class Parameters:
@@ -157,4 +159,5 @@ def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05):
             "angle_limit_reached": solution.status == 1,
         },
         "event_time": event_time,
+        "operation": diagnostic_series(mode, p, series, shaft_mw),
     }

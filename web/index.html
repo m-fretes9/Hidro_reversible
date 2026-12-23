@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Hidráulica reversible · Simulador</title>
-  <link rel="stylesheet" href="style.css?v=2">
-  <script defer src="app.js?v=2"></script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script defer src="operation.js?v=3"></script>
+  <script defer src="app.js?v=3"></script>
 </head>
 <body>
   <header class="site-header">
@@ -66,7 +67,7 @@
           <div class="panel metric"><span>Potencia reactiva inicial</span><strong id="initial_reactive">—</strong><small>MVAr</small></div>
           <div class="panel metric"><span>Tensión terminal mínima</span><strong id="voltage_min">—</strong><small>pu</small></div>
         </div>
-        <section class="panel response">
+        <section class="panel response" id="temporal-response">
           <div class="chart-header">
             <div><h2 id="chart-title">Respuesta temporal</h2><p id="scenario">—</p></div>
           </div>
@@ -88,6 +89,40 @@
           </details>
           <div class="chart-footer"><span class="legend">Respuesta de la unidad</span><span class="legend event">Perturbación</span><a id="download" download="simulacion.csv" hidden>Descargar CSV ↓</a></div>
           <p id="warning" hidden></p>
+        </section>
+        <section class="panel response" id="operating-view" hidden>
+          <h2>Punto de operación</h2>
+          <label for="operating-sample">Instante común <output id="operating-time"></output></label>
+          <input id="operating-sample" type="range" min="0" value="0" step="1">
+          <div class="chart-grid">
+            <section class="signal"><h3>Capabilidad eléctrica P–Q</h3>
+              <div class="plot"><canvas id="pq-plot" role="img"></canvas></div><p id="pq-reading"></p>
+              <small>Límite provisional por corriente nominal del estator. Excitación y subexcitación requieren límites propios del equipo.</small>
+            </section>
+            <section class="signal"><h3>Curva colina · RPT de referencia</h3>
+              <div class="plot"><canvas id="hill-plot" role="img"></canvas></div><p id="hill-reading"></p>
+              <small>Contornos sin valor de eficiencia, leídos aproximadamente de <a href="https://doi.org/10.1088/1755-1315/240/7/072034">Iliev et al., Fig. 7b</a>. El cuadrado marca el mejor punto del ensayo.</small>
+            </section>
+            <section class="signal"><h3>Operación hidráulica H–Q</h3>
+              <div class="plot"><canvas id="hq-plot" role="img"></canvas></div><p id="hq-reading"></p>
+              <small>Isopotencia del eje al rendimiento constante y línea de salto prescrito. Curvas características de máquina y conducción pendientes.</small>
+            </section>
+          </div>
+        </section>
+        <section class="panel response" aria-labelledby="unit-title">
+          <h2 id="unit-title">Unidad y sistema de excitación</h2>
+          <ol class="unit-chain" aria-label="Acoplamiento de la unidad">
+            <li>Bomba-turbina<small>Máquina de flujo</small></li>
+            <li>Eje<small>Acoplamiento mecánico</small></li>
+            <li>Generador síncrono<small>Rotor y estator</small></li>
+            <li>Terminales del estator<small>Salida trifásica</small></li>
+          </ol>
+          <div class="avr-chain" aria-label="Realimentación de la excitación">
+            <span>Terminales · medición de V</span><b aria-hidden="true">→</b>
+            <span>AVR · consigna y regulación</span><b aria-hidden="true">→</b>
+            <span>Excitador · campo del rotor</span>
+          </div>
+          <p id="unit-flow" class="unit-flow"></p>
         </section>
       </section>
     </div>

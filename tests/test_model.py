@@ -3,9 +3,37 @@ import unittest
 import numpy as np
 
 from model import simulate
+from operation import armature_limit_mva
 
 
 class SimulationTests(unittest.TestCase):
+    def test_armature_circle_against_published_103_mva_example(self):
+        # SynGenLib: the tabulated rated-power case is armature-limited;
+        # the part-load case is asymmetric and narrower than this circle.
+        radius = armature_limit_mva(103.0, 1.0)
+        rated_q = np.sqrt(radius ** 2 - 92.70 ** 2)
+        self.assertAlmostEqual(rated_q, 44.90, places=2)
+        part_load_q = np.sqrt(radius ** 2 - 69.53 ** 2)
+        self.assertGreater(part_load_q, max(63.73, 57.56))
+
+    def test_operation_uses_the_selected_scenario_samples(self):
+        result = simulate({"mode": "generation", "event": "flow", "step": 10})
+        series, operation = result["series"], result["operation"]
+        self.assertEqual(operation["head_m"], 300.0)
+        self.assertAlmostEqual(operation["shaft_mw"][0], 101.0)
+        self.assertAlmostEqual(operation["shaft_mw"][-1], 111.1)
+        np.testing.assert_allclose(operation["armature_limit_mva"], np.array(series["terminal"]) * 125)
+        hill = operation["hill"]
+        self.assertAlmostEqual(hill["flow_factor"][-1] / hill["flow_factor"][0], 1.1)
+        self.assertTrue(hill["within_test_ranges"][0])
+
+    def test_hill_flags_operation_outside_reference_and_unsupported_modes(self):
+        unusual = simulate({"mode": "generation", "head_m": 100})["operation"]["hill"]
+        self.assertFalse(unusual["within_test_ranges"][0])
+        for mode in ("pumping", "condenser"):
+            with self.subTest(mode=mode):
+                self.assertIsNone(simulate({"mode": mode})["operation"]["hill"]["within_test_ranges"])
+
     def test_unperturbed_modes_are_stationary_and_within_rating(self):
         for mode, target in (("generation", 100), ("pumping", -120), ("condenser", -1)):
             with self.subTest(mode=mode):

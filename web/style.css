@@ -99,3 +99,11 @@ canvas { width: 100%; height: 100%; display: block; }
   .unit-chain { grid-template-columns: minmax(0, 1fr); }
   .unit-chain li:not(:last-child)::after { content: "↕"; top: 100%; left: 50%; }
 }
+
+#dispatch-form { margin-top: 12px; }
+#dispatch-form textarea { resize: vertical; background: #0e1923; color: inherit; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; font: inherit; width: 100%; }
+#dispatch-form p, #dispatch-result p, #dispatch-status { font-size: .82rem; }
+#dispatch-status { margin-top: 10px; }
+.dispatch-table { overflow-x: auto; margin-top: 10px; }
+.dispatch-table table { border-collapse: collapse; width: 100%; }
+.dispatch-table th, .dispatch-table td { padding: 7px; text-align: left; border-bottom: 1px solid var(--border); }

@@ -48,11 +48,14 @@ def ports(delta, excitation, grid_voltage, p):
     return power, abs(terminal), abs(current)
 
 
-def operating_point(mode, p):
-    target = TARGET_MW[mode] if mode != "condenser" else -p.mechanical_loss_mw
-    requested_shaft = target + p.mechanical_loss_mw
-    unit_flow = 1.0 if requested_shaft >= 0 else -1.0
-    flow = unit_flow * requested_shaft / shaft_mw(unit_flow, p)
+def operating_point(mode, p, *, flow=None):
+    if flow is None:
+        target = TARGET_MW[mode] if mode != "condenser" else -p.mechanical_loss_mw
+        requested_shaft = target + p.mechanical_loss_mw
+        unit_flow = 1.0 if requested_shaft >= 0 else -1.0
+        flow = unit_flow * requested_shaft / shaft_mw(unit_flow, p)
+    else:
+        target = shaft_mw(flow, p) - p.mechanical_loss_mw
 
     def mismatch(state):
         power, terminal, _ = ports(*state, 1.0, p)
@@ -77,7 +80,7 @@ def number(spec, name, default, low, high):
     return float(value)
 
 
-def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05):
+def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05, dispatch_point=None):
     if not isinstance(spec, dict):
         raise ValueError("Se requiere un objeto JSON.")
     mode = spec.get("mode", "generation")
@@ -97,11 +100,13 @@ def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05):
         machine_x_pu=number(spec, "machine_x_pu", 0.35, 0.10, 0.65),
         avr_gain=number(spec, "avr_gain", 15.0, 1.0, 30.0),
         avr_time_s=number(spec, "avr_time_s", 0.30, 0.05, 2.0),
-        head_m=number(spec, "head_m", 300.0, 100.0, 600.0),
+        head_m=(dispatch_point["running_head_m"] if dispatch_point is not None
+                else number(spec, "head_m", 300.0, 100.0, 600.0)),
         turbine_efficiency=number(spec, "turbine_efficiency", 0.90, 0.50, 1.0),
         pump_efficiency=number(spec, "pump_efficiency", 0.88, 0.50, 1.0),
     )
-    delta, bias, flow, error = operating_point(mode, p)
+    prescribed_flow = dispatch_point["running_flow_m3s"] if dispatch_point is not None else None
+    delta, bias, flow, error = operating_point(mode, p, flow=prescribed_flow)
     grid_voltage = 1 + step / 100 if event == "voltage" else 1.0
     grid_speed = 1 + step / p.frequency_hz if event == "frequency" else 1.0
     final_flow = flow * (1 + step / 100) if event == "flow" else flow

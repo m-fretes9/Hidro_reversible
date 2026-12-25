@@ -147,7 +147,7 @@ function updateOperatingView(data) {
   operatingResult = data;
   operatingView.hidden = false;
   operatingSample.max = data.series.time.length - 1;
-  operatingSample.value = operatingSample.max;
+  operatingSample.value = data.dispatch_interval ? "0" : operatingSample.max;
   drawOperation();
 }
 

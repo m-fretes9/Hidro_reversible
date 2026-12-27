@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Hidráulica reversible · Simulador</title>
-  <link rel="stylesheet" href="style.css?v=6">
-  <script defer src="operation.js?v=5"></script>
+  <link rel="stylesheet" href="style.css?v=7">
+  <script defer src="operation.js?v=7"></script>
   <script defer src="app.js?v=6"></script>
   <script defer src="dispatch.js?v=5"></script>
 </head>
@@ -118,6 +118,21 @@
               <div class="plot"><canvas id="hq-plot" role="img"></canvas></div><p id="hq-reading"></p>
               <small>Isopotencia del eje al rendimiento constante y línea de salto prescrito. Curvas características de máquina y conducción pendientes.</small>
             </section>
+          </div>
+          <div id="pump-reference" hidden>
+            <h3>Referencia de bombeo · rodete B</h3>
+            <p>Dos cortes del ensayo de Liu, Zhao y Guan. El naranja indica la muestra simulada en la curva de presión y la lectura al mismo caudal adimensional en la curva de eficiencia. <a href="https://doi.org/10.1088/1755-1315/163/1/012013">Ver figura 8</a></p>
+            <div class="chart-grid">
+              <section class="signal"><h3>Presión a 13° de apertura</h3>
+                <div class="plot"><canvas id="pump-pressure-plot" role="img"></canvas></div>
+                <p id="pump-pressure-reading"></p>
+              </section>
+              <section class="signal"><h3>Eficiencia relativa a 16° de apertura</h3>
+                <div class="plot"><canvas id="pump-efficiency-plot" role="img"></canvas></div>
+                <p id="pump-efficiency-reading"></p>
+                <small>Escala relativa del ensayo. La eficiencia absoluta de la unidad se configura en Bomba-turbina.</small>
+              </section>
+            </div>
           </div>
         </section>
         <section class="panel response" aria-labelledby="unit-title">

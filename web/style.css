@@ -114,3 +114,6 @@ canvas { width: 100%; height: 100%; display: block; }
 .settling h3 { margin: 0 0 6px; font-size: .9rem; }
 .settling p, .settling table { font-size: .82rem; }
 .settling button { margin: 8px 0; }
+#pump-reference { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border); }
+#pump-reference > h3 { margin: 0 0 6px; font-size: .9rem; }
+#pump-reference > p { font-size: .82rem; }

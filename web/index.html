@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Hidráulica reversible · Simulador</title>
-  <link rel="stylesheet" href="style.css?v=7">
-  <script defer src="operation.js?v=7"></script>
+  <link rel="stylesheet" href="style.css?v=8">
+  <script defer src="operation.js?v=8"></script>
   <script defer src="app.js?v=6"></script>
   <script defer src="dispatch.js?v=5"></script>
 </head>
@@ -119,6 +119,19 @@
               <small>Isopotencia del eje al rendimiento constante y línea de salto prescrito. Curvas características de máquina y conducción pendientes.</small>
             </section>
           </div>
+          <details id="pq-reference">
+            <summary>Capabilidad de referencia · SynGenLib, 103 MVA</summary>
+            <p>Caso en generación a 11 kV (1 pu). Los límites corresponden al ejemplo sin transformador de SynGenLib.</p>
+            <label for="pq-reference-power">Potencia P del caso de referencia <output id="pq-reference-value"></output></label>
+            <input id="pq-reference-power" type="range" min="0" max="103" step="0.005" value="69.525">
+            <div class="plot"><canvas id="pq-reference-plot" role="img"></canvas></div>
+            <ul class="pq-reference-legend">
+              <li class="pq-region">Región admisible</li><li class="pq-stator">Corriente de armadura</li>
+              <li class="pq-rotor">Corriente máxima de rotor</li><li class="pq-stability">Estabilidad en subexcitación</li>
+            </ul>
+            <p id="pq-reference-reading" role="status"></p>
+            <p>Los límites de este caso son independientes de la unidad simulada de 125 MVA. <a href="https://doi.org/10.1016/j.softx.2026.102645">Fuente</a></p>
+          </details>
           <div id="pump-reference" hidden>
             <h3>Referencia de bombeo · rodete B</h3>
             <p>Dos cortes del ensayo de Liu, Zhao y Guan. El naranja indica la muestra simulada en la curva de presión y la lectura al mismo caudal adimensional en la curva de eficiencia. <a href="https://doi.org/10.1088/1755-1315/163/1/012013">Ver figura 8</a></p>

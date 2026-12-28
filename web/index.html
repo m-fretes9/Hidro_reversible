@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Hidráulica reversible · Simulador</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
   <script defer src="operation.js?v=5"></script>
-  <script defer src="app.js?v=3"></script>
+  <script defer src="app.js?v=6"></script>
   <script defer src="dispatch.js?v=5"></script>
 </head>
 <body>
@@ -90,6 +90,16 @@
           </details>
           <div class="chart-footer"><span class="legend">Respuesta de la unidad</span><span class="legend event">Perturbación</span><a id="download" download="simulacion.csv" hidden>Descargar CSV ↓</a></div>
           <p id="warning" hidden></p>
+          <div class="settling">
+            <h3>Tiempos de acomodación</h3>
+            <p>Desde la perturbación, con una banda del 2 % del cambio de equilibrio y un piso de resolución por señal. Se exige una permanencia observada mínima de 1 s. La comparación usa un escalón común de tensión o frecuencia.</p>
+            <button id="compare-modes" class="run" type="button">Comparar los tres modos</button>
+            <p id="compare-status" role="status"></p>
+            <div class="dispatch-table"><table>
+              <thead><tr><th scope="col">Modo</th><th scope="col">P (s)</th><th scope="col">Q (s)</th><th scope="col">Velocidad (s)</th><th scope="col">Tensión (s)</th></tr></thead>
+              <tbody id="settling-results"></tbody>
+            </table></div>
+          </div>
         </section>
         <section class="panel response" id="operating-view" hidden>
           <h2>Punto de operación</h2>

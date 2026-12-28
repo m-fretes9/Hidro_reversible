@@ -7,7 +7,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from dispatch import evaluate_schedule, simulate_interval
-from model import simulate
+from model import compare_modes, simulate
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -18,7 +18,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         endpoint = {"/api/simulate": simulate, "/api/dispatch": evaluate_schedule,
-                    "/api/dispatch/simulate": simulate_interval}.get(self.path)
+                    "/api/dispatch/simulate": simulate_interval, "/api/compare": compare_modes}.get(self.path)
         if endpoint is None:
             self.send_error(404)
             return

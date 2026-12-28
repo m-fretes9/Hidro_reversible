@@ -8,6 +8,7 @@ from scipy.integrate import solve_ivp
 from scipy.optimize import root
 
 from operation import diagnostic_series
+from settling import settling_metrics
 
 
 @dataclass(frozen=True)
@@ -151,6 +152,22 @@ def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05, dispatch_point=None):
         "speed": speed, "excitation": excitation, "terminal": terminal, "grid_voltage": voltage,
         "angle": np.degrees(angle), "flow": signed_flow, "current": current,
     }
+    reference = None
+    if solution.status == 0:
+        def mismatch(state):
+            direction = dynamics(event_time, (state[0], grid_speed, state[1]))
+            return direction[1:]
+
+        equilibrium = root(mismatch, [delta, bias])
+        eq_angle, eq_excitation = equilibrium.x
+        if equilibrium.success and abs(eq_angle) < pi / 2 and np.max(np.abs(mismatch(equilibrium.x))) < 1e-8:
+            eq_power, eq_terminal, _ = ports(eq_angle, eq_excitation, grid_voltage, p)
+            reference = {
+                "active": eq_power.real * p.base_mva,
+                "reactive": eq_power.imag * p.base_mva,
+                "speed": grid_speed,
+                "terminal": eq_terminal,
+            }
     return {
         "series": {key: values.tolist() for key, values in series.items()},
         "summary": {
@@ -164,5 +181,23 @@ def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05, dispatch_point=None):
             "angle_limit_reached": solution.status == 1,
         },
         "event_time": event_time,
+        "settling": settling_metrics(series, reference, event_time),
         "operation": diagnostic_series(mode, p, series, shaft_mw),
     }
+
+
+def compare_modes(spec):
+    if not isinstance(spec, dict):
+        raise ValueError("Se requiere un objeto JSON.")
+    if spec.get("event", "voltage") not in ("voltage", "frequency"):
+        raise ValueError("Para comparar los tres modos, elige tensión o frecuencia de red.")
+    modes, errors = {}, {}
+    for mode in TARGET_MW:
+        try:
+            modes[mode] = simulate({**spec, "mode": mode})["settling"]
+        except ValueError as error:
+            modes[mode] = None
+            errors[mode] = str(error)
+    if len(errors) == len(modes):
+        raise ValueError(next(iter(errors.values())))
+    return {"modes": modes, "errors": errors}

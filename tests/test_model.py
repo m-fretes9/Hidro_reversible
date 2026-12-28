@@ -4,9 +4,30 @@ import numpy as np
 
 from model import simulate
 from operation import armature_limit_mva
+from pump_reference import PRESSURE_AT_13_DEG, interpolate_slice
 
 
 class SimulationTests(unittest.TestCase):
+    def test_pump_reference_interpolates_only_inside_each_slice(self):
+        self.assertAlmostEqual(interpolate_slice(PRESSURE_AT_13_DEG, 0.157), 5.1322222222)
+        self.assertEqual(interpolate_slice(PRESSURE_AT_13_DEG, 0.337), 4.14)
+        self.assertIsNone(interpolate_slice(PRESSURE_AT_13_DEG, 0.34))
+        self.assertIsNone(interpolate_slice(PRESSURE_AT_13_DEG, 0.14))
+
+    def test_pump_view_uses_sample_flow_and_speed_without_changing_initial_power(self):
+        base = simulate({"mode": "pumping", "event": "flow", "step": 10})
+        pump = base["operation"]["pump_reference"]
+        flow = base["series"]["flow"]
+        self.assertAlmostEqual(pump["flow_coefficient"][0], 0.231054, places=5)
+        self.assertAlmostEqual(pump["pressure_coefficient"][0], 4.430535, places=5)
+        self.assertAlmostEqual(pump["flow_coefficient"][-1] / pump["flow_coefficient"][0],
+                               abs(flow[-1] / flow[0]) / base["series"]["speed"][-1])
+        self.assertAlmostEqual(base["summary"]["initial_active"], -120)
+        self.assertIsNone(simulate({})["operation"]["pump_reference"])
+        outside = simulate({"mode": "pumping", "head_m": 100})["operation"]["pump_reference"]
+        self.assertIsNone(outside["reference_pressure"][0])
+        self.assertIsNone(outside["reference_efficiency_pct"][0])
+
     def test_armature_circle_against_published_103_mva_example(self):
         # SynGenLib: the tabulated rated-power case is armature-limited;
         # the part-load case is asymmetric and narrower than this circle.

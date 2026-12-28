@@ -71,6 +71,36 @@ function describeOperatingPoint(id, reading) {
   document.getElementById(`${id}-plot`).setAttribute("aria-label", reading);
 }
 
+function drawPumpReference(pump, sample) {
+  document.getElementById("pump-reference").hidden = pump == null;
+  if (pump == null) return;
+  const phi = pump.flow_coefficient[sample];
+  const psi = pump.pressure_coefficient[sample];
+  const pressureAtPhi = pump.reference_pressure[sample];
+  const efficiencyAtPhi = pump.reference_efficiency_pct[sample];
+  const pressure = operatingPlot("pump-pressure-plot",
+    [Math.min(0.14, phi ?? 0.14) - .01, Math.max(0.35, phi ?? 0.35) + .01],
+    [Math.min(4, psi ?? 4) - .1, Math.max(5.2, psi ?? 5.2) + .1],
+    "φ (adim.)", "ψ (adim.)", 2);
+  pressure.path(pump.pressure_points, "#72e3cb");
+  const efficiency = operatingPlot("pump-efficiency-plot", [.14, .35], [83, 101], "φ (adim.)", "η relativa (%)", 2);
+  efficiency.path(pump.efficiency_points, "#72e3cb");
+  if (phi === null || psi === null) {
+    describeOperatingPoint("pump-pressure", "Muestra sin velocidad positiva para convertir las coordenadas.");
+    describeOperatingPoint("pump-efficiency", "Lectura no disponible para esta muestra.");
+    return;
+  }
+  pressure.point(phi, psi, "#ffc382");
+  const pressureContext = pressureAtPhi === null
+    ? "Caudal fuera del rango publicado del corte a 13°."
+    : `ψ de referencia a este φ: ${format(pressureAtPhi, 3)}.`;
+  describeOperatingPoint("pump-pressure", `Simulación: φ = ${format(phi, 3)} · ψ = ${format(psi, 3)}. ${pressureContext}`);
+  if (efficiencyAtPhi !== null) efficiency.point(phi, efficiencyAtPhi, "#ffc382");
+  describeOperatingPoint("pump-efficiency", efficiencyAtPhi === null
+    ? "Caudal fuera del rango publicado del corte a 16°."
+    : `Lectura relativa del rodete B a este φ: ${format(efficiencyAtPhi, 1)} %.`);
+}
+
 function drawOperation() {
   if (!operatingResult) return;
   const { series, operation } = operatingResult;
@@ -137,6 +167,7 @@ function drawOperation() {
     condenser: "Caudal nulo · intercambio de reactivos en bornes y consumo activo por pérdidas.",
   };
   document.getElementById("unit-flow").textContent = directions[operation.mode];
+  drawPumpReference(operation.pump_reference, sample);
 }
 
 function updateOperatingView(data) {

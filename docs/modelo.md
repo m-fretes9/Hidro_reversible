@@ -40,6 +40,12 @@ Las tres vistas usan el mismo índice de la serie temporal. Los marcadores naran
 
 La Fig. 7b es de Iliev et al. (2019), *Variable-speed operation and pressure pulsations in a Francis turbine and a pump-turbine*, CC BY 3.0. [Artículo](https://doi.org/10.1088/1755-1315/240/7/072034) · [Bombeo de referencia](https://doi.org/10.1088/1755-1315/163/1/012013) · [Caso de SynGenLib](https://github.com/USN-SysOpt/syngenlib/tree/e19de798dbb533ccf96eae2a938b9f4252ad2a73/examples/worked_examples/103_MVA_worked_example)
 
+### Cortes de bombeo del rodete B
+
+En bombeo se muestran por separado los puntos leídos manualmente de la Fig. 8 de D. M. Liu, Z. Y. Zhao y Z. W. Guan (2018), *Numerical simulation and experimental research the characteristic at rated guide vane opening on pump-turbine*. Se seleccionó la serie negra del rodete B. La figura original se publicó bajo CC BY 3.0. La presión corresponde al corte de 13° y la eficiencia relativa al de 16°. Los valores digitalizados son aproximados. Su redondeo se expresa en 0,001 para el coeficiente de caudal, 0,01 para el de presión y 0,1 puntos porcentuales para la eficiencia relativa. [Artículo y figura 8](https://doi.org/10.1088/1755-1315/163/1/012013)
+
+Para cada muestra del simulador se calcula la velocidad periférica u = πDn con n en rev/s. El caudal en magnitud se convierte a φ = |Q|/[(πD²/4)u] y el salto a ψ = 2gH/u², con el diámetro y la velocidad síncrona ilustrativos declarados arriba. Se interpola linealmente dentro del rango de cada corte. La lectura a 16° es un índice relativo del rodete B. El cálculo dinámico y el despacho conservan el rendimiento absoluto y la parametrización de la unidad simulada. El rodete B y el RPT de Iliev corresponden a máquinas distintas.
+
 ## Fuentes
 
 - Jimenez-Aparicio et al. (2022). *Simulink Modeling and Dynamic Study of Fixed-Speed, Variable-Speed, and Ternary Pumped Storage Hydropower*, SAND2022-12375. La sección 2 documenta una máquina d–q, excitación IEEE AC1A, regulación del distribuidor solo en generación y ensayos sobre el sistema de 39 barras. Sirve de referencia para parametrizar y diseñar un caso de validación del modelo reducido. [Informe](https://doi.org/10.2172/1887487)

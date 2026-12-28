@@ -184,3 +184,50 @@ function updateOperatingView(data) {
 
 operatingSample.addEventListener("input", drawOperation);
 new ResizeObserver(drawOperation).observe(operatingView);
+
+const pqReferencePanel = document.getElementById("pq-reference");
+const pqReferencePower = document.getElementById("pq-reference-power");
+let pqReferenceRows;
+
+function drawPqReference() {
+  if (!pqReferencePanel.open || !pqReferenceRows) return;
+  const requested = pqReferencePower.valueAsNumber;
+  const upperIndex = pqReferenceRows.findIndex((row) => row.p_mw >= requested);
+  const upper = pqReferenceRows[upperIndex];
+  const lower = pqReferenceRows[Math.max(0, upperIndex - 1)];
+  const t = lower === upper ? 0 : (requested - lower.p_mw) / (upper.p_mw - lower.p_mw);
+  const at = (key) => lower[key] + (upper[key] - lower[key]) * t;
+  const points = (key, sign = 1) => pqReferenceRows.map((row) => [row.p_mw, row[key] * sign]);
+  const chart = operatingPlot("pq-reference-plot", [0, 108], [-110, 110], "P (MW)", "Q (MVAr)");
+  const shape = [...points("q_max"), ...points("q_min").reverse(), [0, pqReferenceRows[0].q_max]];
+  chart.path(shape, "#72e3cb", "#72e3cb28");
+  chart.dashed(points("q_stator"), "#a7bbc9");
+  chart.dashed(points("q_stator", -1), "#a7bbc9");
+  chart.path(points("q_rotor_max"), "#ffc382");
+  chart.path(points("q_stability_min"), "#ab9cf9");
+  const limits = [at("q_min"), at("q_max")];
+  chart.dashed([[requested, limits[0]], [requested, limits[1]]], "#fff");
+  for (const limit of limits) chart.point(requested, limit, "#fff");
+  const activeText = `${format(requested, 2)} MW`;
+  document.getElementById("pq-reference-value").textContent = activeText;
+  pqReferencePower.setAttribute("aria-valuetext", activeText);
+  describeOperatingPoint("pq-reference",
+    `A ${activeText}: Q admisible de ${format(limits[0], 2)} a ${format(limits[1], 2)} MVAr · armadura ±${format(at("q_stator"), 2)} MVAr.`);
+}
+
+pqReferencePanel.addEventListener("toggle", async () => {
+  if (!pqReferencePanel.open) return;
+  if (!pqReferenceRows) {
+    try {
+      const response = await fetch("reference-pq-103.json?v=8");
+      if (!response.ok) throw new Error("No se pudo cargar el caso de 103 MVA.");
+      pqReferenceRows = (await response.json()).rows;
+    } catch (error) {
+      document.getElementById("pq-reference-reading").textContent = error.message;
+      return;
+    }
+  }
+  drawPqReference();
+});
+pqReferencePower.addEventListener("input", drawPqReference);
+new ResizeObserver(drawPqReference).observe(pqReferencePanel);

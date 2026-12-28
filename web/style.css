@@ -117,3 +117,11 @@ canvas { width: 100%; height: 100%; display: block; }
 #pump-reference { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border); }
 #pump-reference > h3 { margin: 0 0 6px; font-size: .9rem; }
 #pump-reference > p { font-size: .82rem; }
+#pq-reference { margin-top: 16px; }
+#pq-reference > p { margin-block: 5px; }
+.pq-reference-legend { display: flex; flex-wrap: wrap; column-gap: 16px; row-gap: 4px; margin: 8px 0; padding: 0; list-style: none; }
+.pq-reference-legend li::before { content: ""; display: inline-block; width: 14px; margin-right: 6px; vertical-align: middle; border-top: 2px solid; }
+.pq-region::before { color: #72e3cb; }
+.pq-reference-legend .pq-stator::before { color: #a7bbc9; border-top-style: dashed; }
+.pq-rotor::before { color: #ffc382; }
+.pq-stability::before { color: #ab9cf9; }

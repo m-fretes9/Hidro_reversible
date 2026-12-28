@@ -1,0 +1,155 @@
+"use strict";
+
+const operatingView = document.getElementById("operating-view");
+const operatingSample = document.getElementById("operating-sample");
+let operatingResult;
+
+function operatingPlot(id, xRange, yRange, xUnit, yUnit, digits = 0) {
+  const canvas = document.getElementById(id);
+  const { width, height } = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const c = canvas.getContext("2d");
+  c.scale(ratio, ratio);
+  const left = 49;
+  const right = width - 16;
+  const top = 22;
+  const bottom = height - 37;
+  const x = (value) => left + (value - xRange[0]) / (xRange[1] - xRange[0]) * (right - left);
+  const y = (value) => bottom - (value - yRange[0]) / (yRange[1] - yRange[0]) * (bottom - top);
+  c.font = "11px system-ui";
+  c.fillStyle = "#a7bbc9";
+  function path(points, stroke, fill) {
+    c.beginPath();
+    for (const [index, [px, py]] of points.entries()) {
+      if (index === 0) c.moveTo(x(px), y(py));
+      else c.lineTo(x(px), y(py));
+    }
+    if (fill) {
+      c.fillStyle = fill;
+      c.fill();
+    }
+    c.strokeStyle = stroke;
+    c.stroke();
+    c.fillStyle = "#a7bbc9";
+  }
+  c.textAlign = "right";
+  c.fillText(yUnit, left, 12);
+  for (let tick = 0; tick <= 4; tick += 1) {
+    const value = yRange[0] + tick * (yRange[1] - yRange[0]) / 4;
+    path([[xRange[0], value], [xRange[1], value]], "#2a3b49");
+    c.fillText(format(value, digits), left - 5, y(value) + 4);
+  }
+  c.textAlign = "center";
+  for (let tick = 0; tick <= 4; tick += 1) {
+    const value = xRange[0] + tick * (xRange[1] - xRange[0]) / 4;
+    c.fillText(format(value, digits), x(value), bottom + 15);
+  }
+  c.fillText(xUnit, (left + right) / 2, height - 3);
+  return {
+    path,
+    point(px, py, color, square = false) {
+      c.fillStyle = color;
+      if (square) c.fillRect(x(px) - 3, y(py) - 3, 6, 6);
+      else {
+        c.beginPath();
+        c.arc(x(px), y(py), 4, 0, Math.PI * 2);
+        c.fill();
+      }
+    },
+    dashed(points, color) {
+      c.setLineDash([4, 4]);
+      path(points, color);
+      c.setLineDash([]);
+    },
+  };
+}
+
+function describeOperatingPoint(id, reading) {
+  document.getElementById(`${id}-reading`).textContent = reading;
+  document.getElementById(`${id}-plot`).setAttribute("aria-label", reading);
+}
+
+function drawOperation() {
+  if (!operatingResult) return;
+  const { series, operation } = operatingResult;
+  const sample = operatingSample.valueAsNumber;
+  const flow = series.flow[sample];
+  const magnitude = Math.abs(flow);
+  const head = operation.head_m;
+  const active = series.active[sample];
+  const reactive = series.reactive[sample];
+  const radius = operation.armature_limit_mva[sample];
+  const time = `${format(series.time[sample], 2)} s`;
+  document.getElementById("operating-time").textContent = time;
+  operatingSample.setAttribute("aria-valuetext", time);
+  const limit = 1.12 * Math.max(radius, Math.abs(active), Math.abs(reactive));
+  const pq = operatingPlot("pq-plot", [-limit, limit], [-limit, limit], "P (MW)", "Q (MVAr)");
+  const circle = Array.from({ length: 81 }, (_, index) => {
+    const angle = index * Math.PI / 40;
+    return [radius * Math.cos(angle), radius * Math.sin(angle)];
+  });
+  pq.path(circle, "#72e3cb", "#72e3cb2b");
+  pq.point(active, reactive, "#ffc382");
+  const currentStatus = Math.hypot(active, reactive) <= radius + 1e-8 ? "Dentro" : "Fuera";
+  describeOperatingPoint("pq", `${format(active, 2)} MW · ${format(reactive, 2)} MVAr · V = ${format(series.terminal[sample], 3)} pu. ${currentStatus} del límite de armadura.`);
+
+  const { reference, speed_factor, flow_factor, within_test_ranges } = operation.hill;
+  const [xBounds, yBounds] = reference.bounds;
+  const n = speed_factor[sample], q = flow_factor[sample];
+  const showHillPoint = operation.mode === "generation";
+  const hill = operatingPlot(
+    "hill-plot",
+    [Math.min(xBounds[0], showHillPoint ? n : xBounds[0]) - .005, Math.max(xBounds[1], showHillPoint ? n : xBounds[1]) + .005],
+    [Math.min(yBounds[0], showHillPoint ? q : yBounds[0]) - .005, Math.max(yBounds[1], showHillPoint ? q : yBounds[1]) + .005],
+    "n_ED (adim.)", "Q_ED (adim.)", 3,
+  );
+  const [xa, xb] = xBounds, [ya, yb] = yBounds;
+  hill.dashed([[xa, ya], [xb, ya], [xb, yb], [xa, yb], [xa, ya]], "#a7bbc9");
+  for (const contour of reference.contours) hill.path(contour, "#72e3cb");
+  hill.point(...reference.bep, "#72e3cb", true);
+  if (showHillPoint) {
+    hill.point(n, q, "#ffc382");
+    const coverage = within_test_ranges[sample] ? "Dentro de los rangos tabulados" : "Fuera de los rangos tabulados";
+    describeOperatingPoint("hill", `${coverage}. n_ED = ${format(n, 3)} · Q_ED = ${format(q, 3)}. Mejor punto del ensayo: ${format(reference.efficiency_bep * 100, 1)} %.`);
+  } else {
+    describeOperatingPoint("hill", operation.mode === "pumping"
+      ? "Bombeo sin cobertura en este mapa de turbinado."
+      : "Compensación síncrona sin flujo hidráulico.");
+  }
+
+  const hq = operatingPlot("hq-plot", [0, Math.max(magnitude * 2, 5)], [0, head * 2.1], "|Q| (m³/s)", "H (m)");
+  if (magnitude > 0) {
+    const isoPower = Array.from({ length: 41 }, (_, index) => {
+      const discharge = magnitude * (0.5 + 1.5 * index / 40);
+      return [discharge, head * magnitude / discharge];
+    });
+    hq.path(isoPower, "#72e3cb");
+    hq.dashed([[0, head], [Math.max(magnitude * 2, 5), head]], "#a7bbc9");
+  }
+  hq.point(magnitude, head, "#ffc382");
+  describeOperatingPoint("hq", `Caudal firmado ${format(flow, 2)} m³/s · salto ${format(head, 1)} m · eje ${format(operation.shaft_mw[sample], 2)} MW · velocidad ${format(series.speed[sample], 4)} pu.`);
+
+  const directions = {
+    generation: "Agua del embalse superior al inferior · energía del eje hacia la red.",
+    pumping: "Agua del embalse inferior al superior · energía de la red hacia el eje.",
+    condenser: "Caudal nulo · intercambio de reactivos en bornes y consumo activo por pérdidas.",
+  };
+  document.getElementById("unit-flow").textContent = directions[operation.mode];
+}
+
+function updateOperatingView(data) {
+  if (!data.operation) {
+    operatingView.hidden = true;
+    return;
+  }
+  operatingResult = data;
+  operatingView.hidden = false;
+  operatingSample.max = data.series.time.length - 1;
+  operatingSample.value = operatingSample.max;
+  drawOperation();
+}
+
+operatingSample.addEventListener("input", drawOperation);
+new ResizeObserver(drawOperation).observe(operatingView);

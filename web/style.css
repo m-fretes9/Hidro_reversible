@@ -80,3 +80,22 @@ canvas { width: 100%; height: 100%; display: block; }
   .response { padding: 12px; }
   .chart-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+#operating-view label { display: flex; justify-content: space-between; margin-top: 12px; }
+#operating-sample { accent-color: var(--mint); padding-inline: 0; }
+#operating-view .signal p, #operating-view .signal small { font-size: .79rem; margin: 4px 6px; display: block; }
+#operating-view .signal small { line-height: 1.45; color: var(--muted); }
+#operating-view a { color: var(--mint); }
+#operating-view .plot { height: 230px; }
+.unit-chain { padding: 0; margin: 16px 0 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.unit-chain li, .avr-chain span { background: #0e1923; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: .82rem; }
+.unit-chain li { position: relative; }
+.unit-chain li:not(:last-child)::after { content: "↔"; position: absolute; left: 100%; width: 18px; text-align: center; top: 12px; color: var(--mint); }
+.unit-chain small { display: block; color: var(--muted); margin-top: 4px; }
+.avr-chain { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.avr-chain b { color: #ffc382; }
+.unit-flow { margin-top: 12px; font-size: .84rem; }
+@media (max-width: 480px) {
+  .unit-chain { grid-template-columns: minmax(0, 1fr); }
+  .unit-chain li:not(:last-child)::after { content: "↕"; top: 100%; left: 50%; }
+}

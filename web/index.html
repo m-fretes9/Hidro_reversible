@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Hidráulica reversible · Simulador</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <script defer src="operation.js?v=3"></script>
   <script defer src="app.js?v=3"></script>
+  <script defer src="dispatch.js?v=4"></script>
 </head>
 <body>
   <header class="site-header">
@@ -123,6 +124,39 @@
             <span>Excitador · campo del rotor</span>
           </div>
           <p id="unit-flow" class="unit-flow"></p>
+        </section>
+        <section class="panel response" aria-labelledby="dispatch-title">
+          <h2 id="dispatch-title">Programa diario de operación</h2>
+          <form id="dispatch-form">
+            <label for="dispatch-program">Cambios de modo cada 15 min</label>
+            <textarea id="dispatch-program" name="program" rows="4" maxlength="2500" required aria-describedby="dispatch-format">00:00 bombeo
+02:00 parada
+18:00 generacion
+20:00 parada</textarea>
+            <p id="dispatch-format">Una línea por cambio. Usa HH:MM seguido de bombeo, generacion o parada. El modo se mantiene hasta el siguiente cambio.</p>
+            <div class="input-grid">
+              <div><label for="dispatch-upper">Volumen superior inicial (m³)</label><input id="dispatch-upper" name="upper_m3" type="number" min="0" max="800000" value="400000" step="any" required></div>
+              <div><label for="dispatch-lower">Volumen inferior inicial (m³)</label><input id="dispatch-lower" name="lower_m3" type="number" min="0" max="800000" value="400000" step="any" required></div>
+            </div>
+            <p>Capacidad ilustrativa de cada embalse: 800 000 m³. Se usa el salto y los rendimientos del formulario de la bomba-turbina.</p>
+            <button class="run" type="submit">Evaluar programa</button>
+          </form>
+          <p id="dispatch-status" role="status"></p>
+          <div id="dispatch-result" hidden>
+            <div class="chart-grid">
+              <section class="signal"><h3>Potencia neta media por intervalo</h3><div class="plot"><canvas id="dispatch-power" role="img" aria-label="Potencia activa de generación y consumo en MW"></canvas></div></section>
+              <section class="signal"><h3>Caudal medio por intervalo</h3><div class="plot"><canvas id="dispatch-flow" role="img" aria-label="Caudal medio en metros cúbicos por segundo"></canvas></div></section>
+              <section class="signal"><h3>Volúmenes de embalse</h3><div class="plot"><canvas id="dispatch-volume" role="img" aria-label="Volúmenes de los dos embalses en miles de metros cúbicos"></canvas></div><p>Verde: superior. Naranja: inferior.</p></section>
+              <section class="signal"><h3>Salto neto</h3><div class="plot"><canvas id="dispatch-head" role="img" aria-label="Salto neto en metros"></canvas></div></section>
+            </div>
+            <details>
+              <summary>Modos e intervalos</summary>
+              <div class="dispatch-table"><table>
+                <thead><tr><th scope="col">Inicio</th><th scope="col">Modo programado</th><th scope="col">Tiempo en servicio (%)</th><th scope="col">Potencia media (MW)</th></tr></thead>
+                <tbody id="dispatch-intervals"></tbody>
+              </table></div>
+            </details>
+          </div>
         </section>
       </section>
     </div>

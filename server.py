@@ -6,6 +6,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from dispatch import evaluate_schedule
 from model import simulate
 
 
@@ -16,14 +17,15 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_POST(self):
-        if self.path != "/api/simulate":
+        endpoint = {"/api/simulate": simulate, "/api/dispatch": evaluate_schedule}.get(self.path)
+        if endpoint is None:
             self.send_error(404)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 1 <= length <= 4096:
                 raise ValueError("Tamaño de solicitud inválido.")
-            result = simulate(json.loads(self.rfile.read(length)))
+            result = endpoint(json.loads(self.rfile.read(length)))
             body = json.dumps(result, allow_nan=False).encode()
             status = 200
         except (ValueError, UnicodeError) as error:

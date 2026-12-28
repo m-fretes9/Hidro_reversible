@@ -2,7 +2,7 @@
 from dataclasses import replace
 import re
 
-from model import Parameters, TARGET_MW, number, shaft_mw
+from model import Parameters, TARGET_MW, number, shaft_mw, simulate
 
 STEP_SECONDS = 900
 INTERVALS = 96
@@ -78,6 +78,8 @@ def evaluate_schedule(spec):
             "limited": flow != 0 and abs(requested - next_upper) > 1e-8,
             "average_mw": active_mw * min(1.0, fraction),
             "average_flow_m3s": moved / STEP_SECONDS,
+            "running_flow_m3s": flow if fraction else 0.0,
+            "running_head_m": mean_head,
             "upper_m3": upper,
             "lower_m3": total - upper,
             "head_m": head(upper),
@@ -93,3 +95,27 @@ def evaluate_schedule(spec):
             "limited_intervals": sum(row["limited"] for row in rows),
         },
     }
+
+
+def simulate_interval(spec):
+    if not isinstance(spec, dict):
+        raise ValueError("Se requiere un objeto JSON.")
+    index = spec.get("interval")
+    if type(index) is not int or not 0 <= index < INTERVALS:
+        raise ValueError("El intervalo debe estar entre 0 y 95.")
+    schedule = spec.get("schedule")
+    row = evaluate_schedule(schedule)["rows"][index]
+    if row["running_fraction"] == 0:
+        raise ValueError("La unidad está detenida durante todo el intervalo.")
+    electrical = spec.get("electrical", {})
+    if not isinstance(electrical, dict):
+        raise ValueError("Se requieren parámetros eléctricos en formato JSON.")
+    electrical_keys = ("inertia", "grid_x", "machine_x_pu", "avr_gain", "avr_time_s")
+    simulation = {key: electrical[key] for key in electrical_keys if key in electrical}
+    for key in ("turbine_efficiency", "pump_efficiency"):
+        if key in schedule:
+            simulation[key] = schedule[key]
+    simulation.update(mode=row["mode"], event="voltage")
+    result = simulate(simulation, dispatch_point=row)
+    result["dispatch_interval"] = row
+    return result

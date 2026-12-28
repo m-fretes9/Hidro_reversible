@@ -3,7 +3,12 @@
 const dispatchForm = document.getElementById("dispatch-form");
 const dispatchResult = document.getElementById("dispatch-result");
 const dispatchStatus = document.getElementById("dispatch-status");
+const inspectForm = document.getElementById("dispatch-inspect");
+const inspectInterval = document.getElementById("dispatch-interval");
+const inspectStatus = document.getElementById("dispatch-inspect-status");
+const scheduledModes = { generation: "Generación", pumping: "Bombeo", idle: "Parada" };
 let day;
+let evaluatedSchedule;
 
 function plotDay(id, traces, unit, digits = 0) {
   const values = traces.flatMap(({ points }) => points.map((point) => point[1]));
@@ -27,18 +32,26 @@ function drawDay() {
   plotDay("dispatch-head", [{ points: boundary("head_m"), color: "#72e3cb" }], "m", 1);
 }
 
-function showIntervals(rows) {
-  const names = { generation: "Generación", pumping: "Bombeo", idle: "Parada" };
+function intervalTime(hour) {
   const pad = (number) => String(number).padStart(2, "0");
+  return `${pad(Math.floor(hour))}:${pad(hour % 1 * 60)}`;
+}
+
+function showIntervals(rows) {
   document.getElementById("dispatch-intervals").replaceChildren(...rows.map((row) => {
     const tr = document.createElement("tr");
-    const start = `${pad(Math.floor(row.hour))}:${pad(row.hour % 1 * 60)}`;
-    const mode = names[row.mode] + (row.limited ? " (limitado)" : "");
+    const start = intervalTime(row.hour);
+    const mode = scheduledModes[row.mode] + (row.limited ? " (limitado)" : "");
     for (const value of [start, mode, format(row.running_fraction * 100, 1), format(row.average_mw, 1)]) {
       tr.insertCell().textContent = value;
     }
     return tr;
   }));
+  const choices = rows.flatMap((row, index) => row.running_fraction > 0
+    ? [new Option(`${intervalTime(row.hour)} · ${scheduledModes[row.mode]}`, index)] : []);
+  inspectInterval.replaceChildren(...choices);
+  inspectForm.hidden = choices.length === 0;
+  inspectStatus.textContent = "";
 }
 
 dispatchForm.addEventListener("submit", async (event) => {
@@ -67,6 +80,7 @@ dispatchForm.addEventListener("submit", async (event) => {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Falló la evaluación.");
     day = data;
+    evaluatedSchedule = payload;
     const { summary, final } = data;
     dispatchResult.hidden = false;
     drawDay();
@@ -76,6 +90,45 @@ dispatchForm.addEventListener("submit", async (event) => {
     dispatchStatus.textContent = error.message;
   } finally {
     button.disabled = false;
+  }
+});
+
+inspectForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const electrical = {};
+  for (const id of ["inertia", "grid_x", "machine_x_pu", "avr_gain", "avr_time_s"]) {
+    const input = document.getElementById(id);
+    if (!input.checkValidity()) {
+      input.closest("details").open = true;
+      input.reportValidity();
+      return;
+    }
+    electrical[id] = input.valueAsNumber;
+  }
+  const primaryButton = document.querySelector("#settings button[type='submit']");
+  if (primaryButton.disabled) {
+    inspectStatus.textContent = "Espera a que termine la simulación activa.";
+    return;
+  }
+  const buttons = [primaryButton, inspectForm.querySelector("button"), dispatchForm.querySelector("button")];
+  buttons.forEach((button) => { button.disabled = true; });
+  inspectStatus.textContent = "Simulando intervalo…";
+  try {
+    const response = await fetch("/api/dispatch/simulate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ interval: Number(inspectInterval.value), schedule: evaluatedSchedule, electrical }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Falló la simulación del intervalo.");
+    const row = data.dispatch_interval;
+    const title = `Programa ${intervalTime(row.hour)} · ${scheduledModes[row.mode]}`;
+    updateResults(data, title, "Tensión de red −3 %");
+    inspectStatus.textContent = `${title}. Salto medio ${format(row.running_head_m, 2)} m · caudal en servicio ${format(row.running_flow_m3s, 2)} m³/s · ${format(100 * row.running_fraction, 1)} % del intervalo en servicio.`;
+    document.getElementById("chart-title").focus();
+  } catch (error) {
+    inspectStatus.textContent = error.message;
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
   }
 });
 

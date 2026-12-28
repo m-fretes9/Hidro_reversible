@@ -1,9 +1,36 @@
 import unittest
 
-from dispatch import CAPACITY_M3, STEP_SECONDS, evaluate_schedule
+from dispatch import CAPACITY_M3, STEP_SECONDS, evaluate_schedule, simulate_interval
 
 
 class DispatchTests(unittest.TestCase):
+    def test_interval_seeds_the_curves_with_the_running_point(self):
+        for index in (0, 72):
+            with self.subTest(index=index):
+                result = simulate_interval({"schedule": {}, "interval": index})
+                row, operation = result["dispatch_interval"], result["operation"]
+                self.assertAlmostEqual(result["series"]["flow"][0], row["running_flow_m3s"])
+                self.assertAlmostEqual(operation["head_m"], row["running_head_m"])
+                self.assertAlmostEqual(
+                    result["summary"]["initial_active"] * row["running_fraction"], row["average_mw"]
+                )
+
+    def test_curtailed_interval_uses_running_flow_not_average(self):
+        result = simulate_interval({
+            "schedule": {"program": "00:00 bombeo", "upper_m3": CAPACITY_M3 - 1000},
+            "interval": 0,
+        })
+        row = result["dispatch_interval"]
+        self.assertLess(row["running_fraction"], 1)
+        self.assertAlmostEqual(result["series"]["flow"][0], row["running_flow_m3s"])
+        self.assertGreater(abs(result["series"]["flow"][0]), abs(row["average_flow_m3s"]))
+
+    def test_unavailable_intervals_cannot_seed_a_simulation(self):
+        for index in (-1, 96, True, 8):
+            with self.subTest(index=index):
+                with self.assertRaises(ValueError):
+                    simulate_interval({"schedule": {}, "interval": index})
+
     def test_day_conserves_water_at_every_boundary(self):
         day = evaluate_schedule({})
         rows = day["rows"]

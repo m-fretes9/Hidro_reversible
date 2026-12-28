@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Hidráulica reversible · Simulador</title>
-  <link rel="stylesheet" href="style.css?v=4">
-  <script defer src="operation.js?v=3"></script>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script defer src="operation.js?v=5"></script>
   <script defer src="app.js?v=3"></script>
-  <script defer src="dispatch.js?v=4"></script>
+  <script defer src="dispatch.js?v=5"></script>
 </head>
 <body>
   <header class="site-header">
@@ -70,7 +70,7 @@
         </div>
         <section class="panel response" id="temporal-response">
           <div class="chart-header">
-            <div><h2 id="chart-title">Respuesta temporal</h2><p id="scenario">—</p></div>
+            <div><h2 id="chart-title" tabindex="-1">Respuesta temporal</h2><p id="scenario">—</p></div>
           </div>
           <div class="chart-grid">
             <section class="signal"><h3>Potencia activa</h3><div class="plot"><canvas data-signal="active" role="img" aria-label="Potencia activa"></canvas><output class="cursor" hidden></output></div></section>
@@ -143,6 +143,13 @@
           </form>
           <p id="dispatch-status" role="status"></p>
           <div id="dispatch-result" hidden>
+            <form id="dispatch-inspect">
+              <label for="dispatch-interval">Intervalo en servicio</label>
+              <select id="dispatch-interval" required></select>
+              <button class="run" type="submit">Simular intervalo en las curvas</button>
+              <p>Usa el caudal en servicio y el salto medio del intervalo para simular una caída de tensión del 3 %.</p>
+              <p id="dispatch-inspect-status" role="status"></p>
+            </form>
             <div class="chart-grid">
               <section class="signal"><h3>Potencia neta media por intervalo</h3><div class="plot"><canvas id="dispatch-power" role="img" aria-label="Potencia activa de generación y consumo en MW"></canvas></div></section>
               <section class="signal"><h3>Caudal medio por intervalo</h3><div class="plot"><canvas id="dispatch-flow" role="img" aria-label="Caudal medio en metros cúbicos por segundo"></canvas></div></section>

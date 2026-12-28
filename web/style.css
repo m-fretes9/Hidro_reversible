@@ -101,6 +101,8 @@ canvas { width: 100%; height: 100%; display: block; }
 }
 
 #dispatch-form { margin-top: 12px; }
+#dispatch-inspect { margin-top: 12px; }
+#dispatch-inspect p { font-size: .82rem; }
 #dispatch-form textarea { resize: vertical; background: #0e1923; color: inherit; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; font: inherit; width: 100%; }
 #dispatch-form p, #dispatch-result p, #dispatch-status { font-size: .82rem; }
 #dispatch-status { margin-top: 10px; }

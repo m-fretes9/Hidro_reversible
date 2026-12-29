@@ -71,6 +71,36 @@ function describeOperatingPoint(id, reading) {
   document.getElementById(`${id}-plot`).setAttribute("aria-label", reading);
 }
 
+function drawPumpReference(pump, sample) {
+  document.getElementById("pump-reference").hidden = pump == null;
+  if (pump == null) return;
+  const phi = pump.flow_coefficient[sample];
+  const psi = pump.pressure_coefficient[sample];
+  const pressureAtPhi = pump.reference_pressure[sample];
+  const efficiencyAtPhi = pump.reference_efficiency_pct[sample];
+  const pressure = operatingPlot("pump-pressure-plot",
+    [Math.min(0.14, phi ?? 0.14) - .01, Math.max(0.35, phi ?? 0.35) + .01],
+    [Math.min(4, psi ?? 4) - .1, Math.max(5.2, psi ?? 5.2) + .1],
+    "φ (adim.)", "ψ (adim.)", 2);
+  pressure.path(pump.pressure_points, "#72e3cb");
+  const efficiency = operatingPlot("pump-efficiency-plot", [.14, .35], [83, 101], "φ (adim.)", "η relativa (%)", 2);
+  efficiency.path(pump.efficiency_points, "#72e3cb");
+  if (phi === null || psi === null) {
+    describeOperatingPoint("pump-pressure", "Muestra sin velocidad positiva para convertir las coordenadas.");
+    describeOperatingPoint("pump-efficiency", "Lectura no disponible para esta muestra.");
+    return;
+  }
+  pressure.point(phi, psi, "#ffc382");
+  const pressureContext = pressureAtPhi === null
+    ? "Caudal fuera del rango publicado del corte a 13°."
+    : `ψ de referencia a este φ: ${format(pressureAtPhi, 3)}.`;
+  describeOperatingPoint("pump-pressure", `Simulación: φ = ${format(phi, 3)} · ψ = ${format(psi, 3)}. ${pressureContext}`);
+  if (efficiencyAtPhi !== null) efficiency.point(phi, efficiencyAtPhi, "#ffc382");
+  describeOperatingPoint("pump-efficiency", efficiencyAtPhi === null
+    ? "Caudal fuera del rango publicado del corte a 16°."
+    : `Lectura relativa del rodete B a este φ: ${format(efficiencyAtPhi, 1)} %.`);
+}
+
 function drawOperation() {
   if (!operatingResult) return;
   const { series, operation } = operatingResult;
@@ -137,6 +167,7 @@ function drawOperation() {
     condenser: "Caudal nulo · intercambio de reactivos en bornes y consumo activo por pérdidas.",
   };
   document.getElementById("unit-flow").textContent = directions[operation.mode];
+  drawPumpReference(operation.pump_reference, sample);
 }
 
 function updateOperatingView(data) {
@@ -147,9 +178,56 @@ function updateOperatingView(data) {
   operatingResult = data;
   operatingView.hidden = false;
   operatingSample.max = data.series.time.length - 1;
-  operatingSample.value = operatingSample.max;
+  operatingSample.value = data.dispatch_interval ? "0" : operatingSample.max;
   drawOperation();
 }
 
 operatingSample.addEventListener("input", drawOperation);
 new ResizeObserver(drawOperation).observe(operatingView);
+
+const pqReferencePanel = document.getElementById("pq-reference");
+const pqReferencePower = document.getElementById("pq-reference-power");
+let pqReferenceRows;
+
+function drawPqReference() {
+  if (!pqReferencePanel.open || !pqReferenceRows) return;
+  const requested = pqReferencePower.valueAsNumber;
+  const upperIndex = pqReferenceRows.findIndex((row) => row.p_mw >= requested);
+  const upper = pqReferenceRows[upperIndex];
+  const lower = pqReferenceRows[Math.max(0, upperIndex - 1)];
+  const t = lower === upper ? 0 : (requested - lower.p_mw) / (upper.p_mw - lower.p_mw);
+  const at = (key) => lower[key] + (upper[key] - lower[key]) * t;
+  const points = (key, sign = 1) => pqReferenceRows.map((row) => [row.p_mw, row[key] * sign]);
+  const chart = operatingPlot("pq-reference-plot", [0, 108], [-110, 110], "P (MW)", "Q (MVAr)");
+  const shape = [...points("q_max"), ...points("q_min").reverse(), [0, pqReferenceRows[0].q_max]];
+  chart.path(shape, "#72e3cb", "#72e3cb28");
+  chart.dashed(points("q_stator"), "#a7bbc9");
+  chart.dashed(points("q_stator", -1), "#a7bbc9");
+  chart.path(points("q_rotor_max"), "#ffc382");
+  chart.path(points("q_stability_min"), "#ab9cf9");
+  const limits = [at("q_min"), at("q_max")];
+  chart.dashed([[requested, limits[0]], [requested, limits[1]]], "#fff");
+  for (const limit of limits) chart.point(requested, limit, "#fff");
+  const activeText = `${format(requested, 2)} MW`;
+  document.getElementById("pq-reference-value").textContent = activeText;
+  pqReferencePower.setAttribute("aria-valuetext", activeText);
+  describeOperatingPoint("pq-reference",
+    `A ${activeText}: Q admisible de ${format(limits[0], 2)} a ${format(limits[1], 2)} MVAr · armadura ±${format(at("q_stator"), 2)} MVAr.`);
+}
+
+pqReferencePanel.addEventListener("toggle", async () => {
+  if (!pqReferencePanel.open) return;
+  if (!pqReferenceRows) {
+    try {
+      const response = await fetch("reference-pq-103.json?v=8");
+      if (!response.ok) throw new Error("No se pudo cargar el caso de 103 MVA.");
+      pqReferenceRows = (await response.json()).rows;
+    } catch (error) {
+      document.getElementById("pq-reference-reading").textContent = error.message;
+      return;
+    }
+  }
+  drawPqReference();
+});
+pqReferencePower.addEventListener("input", drawPqReference);
+new ResizeObserver(drawPqReference).observe(pqReferencePanel);

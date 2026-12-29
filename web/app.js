@@ -13,6 +13,7 @@ const charts = Array.from(document.querySelectorAll("#temporal-response .plot"),
 const units = {
   active: "MW", reactive: "MVAr", terminal: "pu", speed: "pu",
   excitation: "pu", angle: "°", flow: "m³/s", current: "pu",
+  hydraulic_torque: "N·m", electromagnetic_torque: "N·m",
 };
 const labels = {
   active: "Potencia activa", reactive: "Potencia reactiva",
@@ -87,15 +88,19 @@ function drawChart(chart) {
   context.strokeStyle = "#ffc382";
   context.setLineDash([5, 5]);
   context.beginPath();
-  context.moveTo(x(result.event_time), top);
-  context.lineTo(x(result.event_time), bottom);
+  const eventTimes = new Set(result.events?.map((item) => item.time) ?? [result.event_time]);
+  for (const at of eventTimes) {
+    if (at === null) continue;
+    context.moveTo(x(at), top);
+    context.lineTo(x(at), bottom);
+  }
   context.stroke();
   context.setLineDash([]);
 
   context.beginPath();
   context.moveTo(x(time[0]), y(values[0]));
   for (let i = 1; i < time.length; i += 1) {
-    if (time[i] === result.event_time && seriesKey === "flow") {
+    if (eventTimes.has(time[i]) && seriesKey === "flow") {
       context.lineTo(x(time[i]), y(values[i - 1]));
     }
     context.lineTo(x(time[i]), y(values[i]));
@@ -131,7 +136,14 @@ function updateResults(data, label, eventLabel) {
   for (const id of ["initial_active", "initial_reactive", "voltage_min"]) {
     byId(id).textContent = format(data.summary[id], id === "voltage_min" ? 3 : 1);
   }
-  byId("scenario").textContent = `${label} · ${eventLabel} a ${format(data.event_time)} s`;
+  byId("scenario").textContent = data.event_time === null || eventLabel === "Línea de tiempo"
+    ? `${label} · ${eventLabel}` : `${label} · ${eventLabel} a ${format(data.event_time)} s`;
+  if (data.rotation) {
+    const { model, effective_h_s, effective_j_kgm2, parts } = data.rotation;
+    const details = model === "physical"
+      ? ` · J rotor ${format(parts.rotor.j_kgm2, 0)} · J rodete ${format(parts.runner.j_kgm2, 0)} kg·m²` : "";
+    byId("inertia-reading").textContent = `H aplicado: ${format(effective_h_s, 4)} s · J equivalente: ${format(effective_j_kgm2, 0)} kg·m²${details}.`;
+  }
   const notices = [];
   if (data.summary.angle_limit_reached) notices.push("La integración se detuvo al alcanzar |δ| = 180°.");
   if (data.summary.apparent_peak > 125.001 || data.summary.max_current > 1.00001) {
@@ -143,7 +155,8 @@ function updateResults(data, label, eventLabel) {
   const columns = {
     time: "tiempo_s", active: "P_MW", reactive: "Q_MVAr", speed: "velocidad_pu",
     excitation: "excitacion_pu", terminal: "V_terminal_pu", grid_voltage: "V_red_pu",
-    angle: "angulo_grados", flow: "caudal_m3_s", current: "corriente_pu",
+    grid_frequency: "f_red_Hz", hydraulic_torque: "par_hidraulico_Nm",
+    electromagnetic_torque: "par_electromagnetico_Nm", angle: "angulo_grados", flow: "caudal_m3_s", current: "corriente_pu",
   };
   const rows = data.series.time.map((_, index) => Object.keys(columns).map((key) => data.series[key][index]).join(","));
   csvUrl = URL.createObjectURL(new Blob([[Object.values(columns).join(","), ...rows].join("\n")], { type: "text/csv" }));
@@ -151,16 +164,84 @@ function updateResults(data, label, eventLabel) {
   byId("download").hidden = false;
   draw();
   updateOperatingView(data);
+  if (typeof updateTimelineResults === "function") updateTimelineResults(data);
+  if (typeof updateUnitMode === "function") updateUnitMode(data.operation?.mode);
+  byId("compare-status").textContent = "";
+  renderSettling([[label, data.settling]]);
 }
+
+function readSimulationSettings() {
+  const spec = Object.fromEntries(new FormData(form));
+  for (const input of form.querySelectorAll('input[type="number"]')) {
+    spec[input.name] = input.valueAsNumber;
+  }
+  return spec;
+}
+
+function renderSettling(rows) {
+  byId("settling-results").replaceChildren(...rows.map(([label, metrics, error]) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("th");
+    name.scope = "row";
+    name.textContent = label;
+    row.append(name);
+    if (!metrics) {
+      const cell = row.insertCell();
+      cell.colSpan = 4;
+      cell.textContent = error || "Equilibrio posterior no disponible";
+      return row;
+    }
+    for (const key of ["active", "reactive", "speed", "terminal"]) {
+      const { seconds, target, band } = metrics[key];
+      const cell = row.insertCell();
+      cell.textContent = seconds === null ? "No observado" : format(seconds, 2);
+      cell.title = `Equilibrio: ${format(target, 6)} ${units[key]} · banda ±${format(band, 6)} ${units[key]}`;
+    }
+    return row;
+  }));
+}
+
+const compareButton = byId("compare-modes");
+compareButton.addEventListener("click", async () => {
+  const status = byId("compare-status");
+  const spec = readSimulationSettings();
+  if (spec.event === "flow") {
+    status.textContent = "Elegí un escalón de tensión o frecuencia para comparar los tres modos.";
+    return;
+  }
+  if (!form.reportValidity()) return;
+  const primaryButton = form.querySelector('button[type="submit"]');
+  if (primaryButton.disabled) {
+    status.textContent = "Espera a que termine la simulación activa.";
+    return;
+  }
+  compareButton.disabled = true;
+  primaryButton.disabled = true;
+  status.textContent = "Comparando los modos…";
+  const description = eventInput.selectedOptions[0].text;
+  try {
+    const response = await fetch("/api/compare", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(spec),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Falló la comparación.");
+    renderSettling(Object.entries(data.modes).map(([key, metrics]) => [
+      mode.querySelector(`option[value="${key}"]`).text, metrics, data.errors[key],
+    ]));
+    status.textContent = `${description} · escalón ${format(spec.step)} ${eventSettings[spec.event][3]} · ${format(spec.duration - spec.event_time)} s posteriores al escalón.`;
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    compareButton.disabled = false;
+    primaryButton.disabled = false;
+  }
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const status = byId("status");
   const button = form.querySelector("button");
-  const spec = Object.fromEntries(new FormData(form));
-  for (const input of form.querySelectorAll('input[type="number"]')) {
-    spec[input.name] = input.valueAsNumber;
-  }
+  const spec = readSimulationSettings();
   const label = mode.selectedOptions[0].text;
   const eventLabel = eventInput.selectedOptions[0].text;
   button.disabled = true;

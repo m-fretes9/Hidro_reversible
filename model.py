@@ -7,7 +7,9 @@ import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.optimize import root
 
+from inertia import train_inertia
 from operation import diagnostic_series
+from settling import settling_metrics
 
 
 @dataclass(frozen=True)
@@ -30,7 +32,7 @@ class Parameters:
 
 
 TARGET_MW = {"generation": 100.0, "pumping": -120.0, "condenser": -1.0}
-EVENTS = ("flow", "voltage", "frequency")
+EVENT_BOUNDS = {"flow": (-25, 25, 10), "voltage": (-10, 10, -3), "frequency": (-1, 1, -0.15)}
 WATER_SPECIFIC_WEIGHT = 1000.0 * 9.80665
 
 
@@ -48,11 +50,14 @@ def ports(delta, excitation, grid_voltage, p):
     return power, abs(terminal), abs(current)
 
 
-def operating_point(mode, p):
-    target = TARGET_MW[mode] if mode != "condenser" else -p.mechanical_loss_mw
-    requested_shaft = target + p.mechanical_loss_mw
-    unit_flow = 1.0 if requested_shaft >= 0 else -1.0
-    flow = unit_flow * requested_shaft / shaft_mw(unit_flow, p)
+def operating_point(mode, p, *, flow=None):
+    if flow is None:
+        target = TARGET_MW[mode] if mode != "condenser" else -p.mechanical_loss_mw
+        requested_shaft = target + p.mechanical_loss_mw
+        unit_flow = 1.0 if requested_shaft >= 0 else -1.0
+        flow = unit_flow * requested_shaft / shaft_mw(unit_flow, p)
+    else:
+        target = shaft_mw(flow, p) - p.mechanical_loss_mw
 
     def mismatch(state):
         power, terminal, _ = ports(*state, 1.0, p)
@@ -77,87 +82,187 @@ def number(spec, name, default, low, high):
     return float(value)
 
 
-def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05):
+def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05, dispatch_point=None):
     if not isinstance(spec, dict):
         raise ValueError("Se requiere un objeto JSON.")
     mode = spec.get("mode", "generation")
-    event = spec.get("event", "voltage")
-    if not isinstance(mode, str) or mode not in TARGET_MW or event not in EVENTS:
-        raise ValueError("Selecciona un modo y una perturbación válidos.")
-    if mode == "condenser" and event == "flow":
-        raise ValueError("La compensación síncrona mantiene el caudal nulo.")
-    duration = number(spec, "duration", 15, 4, 60)
-    event_time = number(spec, "event_time", 2, 0.1, duration - 0.1)
-    bounds = {"flow": (-25, 25, 10), "voltage": (-10, 10, -3), "frequency": (-1, 1, -0.15)}
-    low, high, default = bounds[event]
-    step = number(spec, "step", default, low, high)
+    if not isinstance(mode, str) or mode not in TARGET_MW:
+        raise ValueError("Selecciona un modo válido.")
+    timeline = spec.get("timeline")
+    duration = number(spec, "duration", 15, 4 if timeline is None else 1, 60 if timeline is None else 120)
+    if timeline is None:
+        event_time = number(spec, "event_time", 2, 0.1, duration - 0.1)
+        timeline = [{"time": event_time, "event": spec.get("event", "voltage")}]
+        if "step" in spec:
+            timeline[0]["step"] = spec["step"]
+    events = parse_timeline(timeline, mode, duration)
+    rotation = train_inertia(spec, number(spec, "inertia", 3.5, 1.0, 12.0), Parameters.base_mva, number)
     p = Parameters(
-        inertia_s=number(spec, "inertia", 3.5, 1.0, 12.0),
+        inertia_s=rotation["effective_h_s"],
         grid_x_pu=number(spec, "grid_x", 0.20, 0.05, 0.45),
         machine_x_pu=number(spec, "machine_x_pu", 0.35, 0.10, 0.65),
         avr_gain=number(spec, "avr_gain", 15.0, 1.0, 30.0),
         avr_time_s=number(spec, "avr_time_s", 0.30, 0.05, 2.0),
-        head_m=number(spec, "head_m", 300.0, 100.0, 600.0),
+        head_m=(dispatch_point["running_head_m"] if dispatch_point is not None
+                else number(spec, "head_m", 300.0, 100.0, 600.0)),
         turbine_efficiency=number(spec, "turbine_efficiency", 0.90, 0.50, 1.0),
         pump_efficiency=number(spec, "pump_efficiency", 0.88, 0.50, 1.0),
     )
-    delta, bias, flow, error = operating_point(mode, p)
-    grid_voltage = 1 + step / 100 if event == "voltage" else 1.0
-    grid_speed = 1 + step / p.frequency_hz if event == "frequency" else 1.0
-    final_flow = flow * (1 + step / 100) if event == "flow" else flow
+    prescribed_flow = dispatch_point["running_flow_m3s"] if dispatch_point is not None else None
+    delta, bias, flow, error = operating_point(mode, p, flow=prescribed_flow)
+    initial = np.array([delta, 1.0, bias])
+    series, event_results, angle_limit = integrate_timeline(
+        p, initial, flow, events, duration, rtol, atol, max_step
+    )
+    apparent = np.hypot(series["active"], series["reactive"])
+    shaft_w = WATER_SPECIFIC_WEIGHT * p.head_m * series["flow"] * np.where(
+        series["flow"] >= 0, p.turbine_efficiency, 1 / p.pump_efficiency
+    )
+    mechanical_speed = rotation["rated_omega_rad_s"] * series["speed"]
+    series["hydraulic_torque"] = shaft_w / mechanical_speed
+    series["electromagnetic_torque"] = series["active"] * 1e6 / mechanical_speed
+    return {
+        "series": {key: values.tolist() for key, values in series.items()},
+        "summary": {
+            "initial_active": float(series["active"][0]),
+            "initial_reactive": float(series["reactive"][0]),
+            "voltage_min": float(min(series["terminal"])),
+            "speed_max_deviation": float(np.max(np.abs(series["speed"] - 1)) * p.frequency_hz),
+            "apparent_peak": float(max(apparent)),
+            "max_current": float(max(series["current"])),
+            "initial_residual_pu": error,
+            "angle_limit_reached": angle_limit,
+        },
+        "event_time": event_results[0]["time"] if event_results else None,
+        "events": event_results,
+        "settling": event_results[-1]["settling"] if event_results else None,
+        "rotation": rotation,
+        "operation": diagnostic_series(mode, p, series, shaft_mw),
+    }
 
-    def dynamics(_time, state):
-        angle, speed, excitation = state
-        power, terminal, _ = ports(angle, excitation, grid_voltage, p)
-        torque = (shaft_mw(final_flow, p) / p.base_mva - power.real) / speed
-        losses = p.mechanical_loss_mw / p.base_mva + p.damping_pu * (speed - grid_speed)
-        command = np.clip(
-            bias + p.avr_gain * (1 - terminal), p.excitation_min_pu, p.excitation_max_pu
-        )
-        return (
-            2 * pi * p.frequency_hz * (speed - grid_speed),
-            (torque - losses) / (2 * p.inertia_s),
-            (command - excitation) / p.avr_time_s,
-        )
+
+def parse_timeline(timeline, mode, duration):
+    if not isinstance(timeline, list) or len(timeline) > 32:
+        raise ValueError("La línea de tiempo admite hasta 32 perturbaciones.")
+    events = {}
+    for entry in timeline:
+        if not isinstance(entry, dict):
+            raise ValueError("Cada perturbación debe incluir instante, variable y desvío.")
+        variable = entry.get("event")
+        if not isinstance(variable, str) or variable not in EVENT_BOUNDS:
+            raise ValueError("Selecciona una variable de perturbación válida.")
+        if mode == "condenser" and variable == "flow":
+            raise ValueError("La compensación síncrona mantiene el caudal nulo.")
+        at = number(entry, "time", None, 0.1, 120)
+        low, high, default = EVENT_BOUNDS[variable]
+        value = number(entry, "step", default, low, high)
+        changes = events.setdefault(at, {})
+        if variable in changes:
+            raise ValueError("Solo se admite un cambio por variable e instante.")
+        changes[variable] = value
+    return [(at, changes) for at, changes in sorted(events.items()) if at <= duration]
+
+
+def integrate_timeline(p, initial, initial_flow, events, duration, rtol, atol, max_step):
+    def measurements(time, states, voltage, flow, grid_speed):
+        angle, speed, excitation = states
+        power, terminal, current = ports(angle, excitation, voltage, p)
+        return {
+            "time": time, "active": power.real * p.base_mva, "reactive": power.imag * p.base_mva,
+            "speed": speed, "excitation": excitation, "terminal": terminal,
+            "grid_voltage": np.full(time.size, voltage),
+            "grid_frequency": np.full(time.size, grid_speed * p.frequency_hz),
+            "angle": np.degrees(angle), "flow": np.full(time.size, flow), "current": current,
+        }
 
     def synchronism_limit(_time, state):
         return pi - abs(state[0])
 
     synchronism_limit.terminal = True
-    before = np.linspace(0, event_time, max(2, round(event_time * 25)), endpoint=False)
-    after = np.linspace(event_time, duration, max(2, round((duration - event_time) * 25) + 1))
-    initial = np.array([delta, 1.0, bias])
-    solution = solve_ivp(
-        dynamics, (event_time, duration), initial, method="RK45", t_eval=after,
-        rtol=rtol, atol=atol, max_step=max_step, events=synchronism_limit,
-    )
-    if not solution.success:
-        raise ValueError("Falló la integración numérica; reduce el tamaño de la perturbación.")
-    time = np.concatenate((before, solution.t))
-    angle, speed, excitation = np.hstack((
-        np.repeat(initial[:, None], len(before), axis=1), solution.y,
-    ))
-    voltage = np.where(time < event_time, 1.0, grid_voltage)
-    signed_flow = np.where(time < event_time, flow, final_flow)
-    power, terminal, current = ports(angle, excitation, voltage, p)
-    apparent = np.abs(power)
-    series = {
-        "time": time, "active": power.real * p.base_mva, "reactive": power.imag * p.base_mva,
-        "speed": speed, "excitation": excitation, "terminal": terminal, "grid_voltage": voltage,
-        "angle": np.degrees(angle), "flow": signed_flow, "current": current,
-    }
-    return {
-        "series": {key: values.tolist() for key, values in series.items()},
-        "summary": {
-            "initial_active": float(power.real[0] * p.base_mva),
-            "initial_reactive": float(power.imag[0] * p.base_mva),
-            "voltage_min": float(min(terminal)),
-            "speed_max_deviation": float(np.max(np.abs(speed - 1)) * p.frequency_hz),
-            "apparent_peak": float(max(apparent) * p.base_mva),
-            "max_current": float(max(current)),
-            "initial_residual_pu": error,
-            "angle_limit_reached": solution.status == 1,
-        },
-        "event_time": event_time,
-        "operation": diagnostic_series(mode, p, series, shaft_mw),
-    }
+    first_time = events[0][0] if events else duration
+    before = np.linspace(0, first_time, max(2, round(first_time * 25)), endpoint=not events)
+    blocks = [measurements(before, np.repeat(initial[:, None], before.size, axis=1), 1, initial_flow, 1)]
+    state = initial
+    offsets, event_results = {}, []
+    angle_limit = False
+
+    for index, (start, changes) in enumerate(events):
+        end = events[index + 1][0] if index + 1 < len(events) else duration
+        previous = blocks[-1]
+        offsets.update(changes)
+        voltage = 1 + offsets.get("voltage", 0) / 100
+        grid_speed = 1 + offsets.get("frequency", 0) / p.frequency_hz
+        flow = initial_flow * (1 + offsets.get("flow", 0) / 100)
+        shaft = shaft_mw(flow, p) / p.base_mva
+
+        def dynamics(_time, x):
+            angle, speed, excitation = x
+            power, terminal, _ = ports(angle, excitation, voltage, p)
+            hydraulic_torque = shaft / speed
+            electromagnetic_torque = power.real / speed
+            losses = p.mechanical_loss_mw / p.base_mva + p.damping_pu * (speed - grid_speed)
+            command = np.clip(initial[2] + p.avr_gain * (1 - terminal),
+                              p.excitation_min_pu, p.excitation_max_pu)
+            return (2 * pi * p.frequency_hz * (speed - grid_speed),
+                    (hydraulic_torque - electromagnetic_torque - losses) / (2 * p.inertia_s),
+                    (command - excitation) / p.avr_time_s)
+
+        if end > start:
+            samples = np.linspace(start, end, max(2, round((end - start) * 25) + 1))
+            solution = solve_ivp(dynamics, (start, end), state, method="RK45", t_eval=samples,
+                                 rtol=rtol, atol=atol, max_step=max_step, events=synchronism_limit)
+            if not solution.success:
+                raise ValueError("Falló la integración numérica; reduce la perturbación.")
+            angle_limit = solution.status == 1
+            time, states = solution.t, solution.y
+            if angle_limit and solution.t_events[0][-1] > time[-1]:
+                time = np.append(time, solution.t_events[0][-1])
+                states = np.column_stack((states, solution.y_events[0][-1]))
+        else:
+            time, states = np.array([start]), state[:, None]
+
+        block = measurements(time, states, voltage, flow, grid_speed)
+        state = states[:, -1]
+        reference, observed, metrics = None, None, None
+        if not angle_limit:
+            def mismatch(pair):
+                return dynamics(start, (pair[0], grid_speed, pair[1]))[1:]
+
+            eq = root(mismatch, state[[0, 2]])
+            eq_angle, eq_excitation = eq.x
+            if eq.success and abs(eq_angle) < pi / 2 and np.max(np.abs(mismatch(eq.x))) < 1e-8:
+                power, terminal, _ = ports(eq_angle, eq_excitation, voltage, p)
+                reference = {"active": float(power.real * p.base_mva), "reactive": float(power.imag * p.base_mva),
+                             "speed": grid_speed, "terminal": float(terminal),
+                             "flow": flow, "excitation": float(eq_excitation)}
+                joined = {key: np.append(previous[key][-1], block[key]) for key in block}
+                joined["time"][0] = np.nextafter(start, -np.inf)
+                metrics = settling_metrics(joined, reference, start)
+                if all(item["seconds"] is not None for item in metrics.values()):
+                    observed = {key: float(block[key][-1]) for key in reference}
+        event_results.append({"time": start, "changes": changes, "offsets": offsets.copy(),
+                              "reference": reference, "observed": observed, "settling": metrics})
+        if blocks[-1]["time"][-1] == start:
+            blocks[-1] = {key: values[:-1] for key, values in previous.items()}
+        blocks.append(block)
+        if angle_limit:
+            break
+    series = {key: np.concatenate([block[key] for block in blocks]) for key in blocks[0]}
+    return series, event_results, angle_limit
+
+
+def compare_modes(spec):
+    if not isinstance(spec, dict):
+        raise ValueError("Se requiere un objeto JSON.")
+    if spec.get("event", "voltage") not in ("voltage", "frequency"):
+        raise ValueError("Para comparar los tres modos, elige tensión o frecuencia de red.")
+    modes, errors = {}, {}
+    for mode in TARGET_MW:
+        try:
+            modes[mode] = simulate({**spec, "mode": mode})["settling"]
+        except ValueError as error:
+            modes[mode] = None
+            errors[mode] = str(error)
+    if len(errors) == len(modes):
+        raise ValueError(next(iter(errors.values())))
+    return {"modes": modes, "errors": errors}

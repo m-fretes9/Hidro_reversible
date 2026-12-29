@@ -30,6 +30,7 @@ node --check web/app.js
 
 El valor de bombeo deja margen para potencia reactiva en la unidad de 125 MVA. La interfaz señala si el transitorio supera 125 MVA o 1 pu de corriente. Las pruebas cubren los puntos iniciales, el signo de las respuestas hidráulicas, el soporte de reactivos, las entradas inválidas y el refinamiento del integrador en ocho escenarios.
 
-- [Ecuaciones, hipótesis y fuentes](docs/modelo.md)
+- [Ecuaciones ejecutadas](docs/ecuaciones.md)
+- [Hipótesis y fuentes](docs/modelo.md)
 - [Modelo Python](model.py)
 - [Interfaz HTML, CSS y JavaScript](web/)

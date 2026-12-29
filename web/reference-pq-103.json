@@ -1,0 +1,279 @@
+{
+  "base_mva": 103,
+  "voltage_kv": 11,
+  "revision": "e19de798dbb533ccf96eae2a938b9f4252ad2a73",
+  "rows": [
+    {
+      "p_mw": 0,
+      "q_min": -97.26157,
+      "q_max": 72.45069,
+      "q_stator": 103.0,
+      "q_rotor_max": 72.45069,
+      "q_stability_min": -97.26157
+    },
+    {
+      "p_mw": 4,
+      "q_min": -95.33217,
+      "q_max": 72.40355,
+      "q_stator": 102.9223,
+      "q_rotor_max": 72.40355,
+      "q_stability_min": -95.33217
+    },
+    {
+      "p_mw": 8,
+      "q_min": -93.40278,
+      "q_max": 72.26203,
+      "q_stator": 102.68885,
+      "q_rotor_max": 72.26203,
+      "q_stability_min": -93.40278
+    },
+    {
+      "p_mw": 12,
+      "q_min": -91.47339,
+      "q_max": 72.02591,
+      "q_stator": 102.29858,
+      "q_rotor_max": 72.02591,
+      "q_stability_min": -91.47339
+    },
+    {
+      "p_mw": 16,
+      "q_min": -89.544,
+      "q_max": 71.69479,
+      "q_stator": 101.74969,
+      "q_rotor_max": 71.69479,
+      "q_stability_min": -89.544
+    },
+    {
+      "p_mw": 20,
+      "q_min": -87.61461,
+      "q_max": 71.26811,
+      "q_stator": 101.0396,
+      "q_rotor_max": 71.26811,
+      "q_stability_min": -87.61461
+    },
+    {
+      "p_mw": 24,
+      "q_min": -85.68522,
+      "q_max": 70.74513,
+      "q_stator": 100.16486,
+      "q_rotor_max": 70.74513,
+      "q_stability_min": -85.68522
+    },
+    {
+      "p_mw": 28,
+      "q_min": -83.75583,
+      "q_max": 70.12496,
+      "q_stator": 99.12114,
+      "q_rotor_max": 70.12496,
+      "q_stability_min": -83.75583
+    },
+    {
+      "p_mw": 32,
+      "q_min": -81.82643,
+      "q_max": 69.40652,
+      "q_stator": 97.90301,
+      "q_rotor_max": 69.40652,
+      "q_stability_min": -81.82643
+    },
+    {
+      "p_mw": 36,
+      "q_min": -79.89704,
+      "q_max": 68.58852,
+      "q_stator": 96.50389,
+      "q_rotor_max": 68.58852,
+      "q_stability_min": -79.89704
+    },
+    {
+      "p_mw": 40,
+      "q_min": -77.96765,
+      "q_max": 67.66948,
+      "q_stator": 94.91575,
+      "q_rotor_max": 67.66948,
+      "q_stability_min": -77.96765
+    },
+    {
+      "p_mw": 44,
+      "q_min": -76.03826,
+      "q_max": 66.64771,
+      "q_stator": 93.12894,
+      "q_rotor_max": 66.64771,
+      "q_stability_min": -76.03826
+    },
+    {
+      "p_mw": 48,
+      "q_min": -74.10887,
+      "q_max": 65.52127,
+      "q_stator": 91.13177,
+      "q_rotor_max": 65.52127,
+      "q_stability_min": -74.10887
+    },
+    {
+      "p_mw": 52,
+      "q_min": -72.17948,
+      "q_max": 64.28796,
+      "q_stator": 88.91007,
+      "q_rotor_max": 64.28796,
+      "q_stability_min": -72.17948
+    },
+    {
+      "p_mw": 56,
+      "q_min": -70.25008,
+      "q_max": 62.94533,
+      "q_stator": 86.44652,
+      "q_rotor_max": 62.94533,
+      "q_stability_min": -70.25008
+    },
+    {
+      "p_mw": 60,
+      "q_min": -68.32069,
+      "q_max": 61.4906,
+      "q_stator": 83.71977,
+      "q_rotor_max": 61.4906,
+      "q_stability_min": -68.32069
+    },
+    {
+      "p_mw": 64,
+      "q_min": -66.3913,
+      "q_max": 59.92066,
+      "q_stator": 80.70316,
+      "q_rotor_max": 59.92066,
+      "q_stability_min": -66.3913
+    },
+    {
+      "p_mw": 68,
+      "q_min": -64.46191,
+      "q_max": 58.23201,
+      "q_stator": 77.36278,
+      "q_rotor_max": 58.23201,
+      "q_stability_min": -64.46191
+    },
+    {
+      "p_mw": 69.525,
+      "q_min": -63.72633,
+      "q_max": 57.55615,
+      "q_stator": 75.99523,
+      "q_rotor_max": 57.55615,
+      "q_stability_min": -63.72633
+    },
+    {
+      "p_mw": 69.53,
+      "q_min": -63.72392,
+      "q_max": 57.5539,
+      "q_stator": 75.99065,
+      "q_rotor_max": 57.5539,
+      "q_stability_min": -63.72392
+    },
+    {
+      "p_mw": 72,
+      "q_min": -62.53252,
+      "q_max": 56.42074,
+      "q_stator": 73.6546,
+      "q_rotor_max": 56.42074,
+      "q_stability_min": -62.53252
+    },
+    {
+      "p_mw": 76,
+      "q_min": -60.60313,
+      "q_max": 54.48246,
+      "q_stator": 69.51978,
+      "q_rotor_max": 54.48246,
+      "q_stability_min": -60.60313
+    },
+    {
+      "p_mw": 80,
+      "q_min": -58.67373,
+      "q_max": 52.41225,
+      "q_stator": 64.87681,
+      "q_rotor_max": 52.41225,
+      "q_stability_min": -58.67373
+    },
+    {
+      "p_mw": 84,
+      "q_min": -56.74434,
+      "q_max": 50.20453,
+      "q_stator": 59.60705,
+      "q_rotor_max": 50.20453,
+      "q_stability_min": -56.74434
+    },
+    {
+      "p_mw": 88,
+      "q_min": -53.52569,
+      "q_max": 47.85305,
+      "q_stator": 53.52569,
+      "q_rotor_max": 47.85305,
+      "q_stability_min": -54.81495
+    },
+    {
+      "p_mw": 92,
+      "q_min": -46.31414,
+      "q_max": 45.35067,
+      "q_stator": 46.31414,
+      "q_rotor_max": 45.35067,
+      "q_stability_min": -52.88556
+    },
+    {
+      "p_mw": 92.7,
+      "q_min": -44.89666,
+      "q_max": 44.89666,
+      "q_stator": 44.89666,
+      "q_rotor_max": 44.89666,
+      "q_stability_min": -52.54792
+    },
+    {
+      "p_mw": 96,
+      "q_min": -37.32292,
+      "q_max": 37.32292,
+      "q_stator": 37.32292,
+      "q_rotor_max": 42.68932,
+      "q_stability_min": -50.95617
+    },
+    {
+      "p_mw": 100,
+      "q_min": -24.67793,
+      "q_max": 24.67793,
+      "q_stator": 24.67793,
+      "q_rotor_max": 39.85973,
+      "q_stability_min": -49.02678
+    },
+    {
+      "p_mw": 101,
+      "q_min": -20.19901,
+      "q_max": 20.19901,
+      "q_stator": 20.19901,
+      "q_rotor_max": 39.12484,
+      "q_stability_min": -48.54443
+    },
+    {
+      "p_mw": 102,
+      "q_min": -14.31782,
+      "q_max": 14.31782,
+      "q_stator": 14.31782,
+      "q_rotor_max": 38.37859,
+      "q_stability_min": -48.06208
+    },
+    {
+      "p_mw": 102.5,
+      "q_min": -10.13657,
+      "q_max": 10.13657,
+      "q_stator": 10.13657,
+      "q_rotor_max": 38.00114,
+      "q_stability_min": -47.82091
+    },
+    {
+      "p_mw": 102.99,
+      "q_min": -1.43524,
+      "q_max": 1.43524,
+      "q_stator": 1.43524,
+      "q_rotor_max": 37.62843,
+      "q_stability_min": -47.58456
+    },
+    {
+      "p_mw": 103.0,
+      "q_min": -0.0,
+      "q_max": 0.0,
+      "q_stator": 0.0,
+      "q_rotor_max": 37.62079,
+      "q_stability_min": -47.57973
+    }
+  ]
+}

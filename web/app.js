@@ -165,7 +165,7 @@ function updateResults(data, label, eventLabel) {
   draw();
   updateOperatingView(data);
   if (typeof updateTimelineResults === "function") updateTimelineResults(data);
-  if (typeof updateUnitMode === "function") updateUnitMode(data.operation?.mode);
+  if (typeof displayScenario === "function") displayScenario(data, label);
   byId("compare-status").textContent = "";
   renderSettling([[label, data.settling]]);
 }
@@ -173,7 +173,10 @@ function updateResults(data, label, eventLabel) {
 function readSimulationSettings() {
   const spec = Object.fromEntries(new FormData(form));
   for (const input of form.querySelectorAll('input[type="number"]')) {
-    spec[input.name] = input.valueAsNumber;
+    if (input.name) spec[input.name] = input.valueAsNumber;
+  }
+  if (byId("discharge").value && mode.value !== "condenser") {
+    spec.flow_m3s = byId("discharge").valueAsNumber;
   }
   return spec;
 }
@@ -240,7 +243,7 @@ compareButton.addEventListener("click", async () => {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const status = byId("status");
-  const button = form.querySelector("button");
+  const button = form.querySelector("button.run");
   const spec = readSimulationSettings();
   const label = mode.selectedOptions[0].text;
   const eventLabel = eventInput.selectedOptions[0].text;
@@ -291,4 +294,4 @@ for (const chart of charts) {
   });
 }
 updateEvent();
-form.requestSubmit();
+window.addEventListener("DOMContentLoaded", () => form.requestSubmit());

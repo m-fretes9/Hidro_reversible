@@ -9,6 +9,7 @@ function redrawAfterMove() {
     draw();
     drawOperation();
     drawDay();
+    drawMoves();
     drawPqReference();
   });
 }

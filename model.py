@@ -109,6 +109,14 @@ def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05, dispatch_point=None):
         pump_efficiency=number(spec, "pump_efficiency", 0.88, 0.50, 1.0),
     )
     prescribed_flow = dispatch_point["running_flow_m3s"] if dispatch_point is not None else None
+    if dispatch_point is None and "flow_m3s" in spec:
+        magnitude = number(spec, "flow_m3s", None, 0.001, 300)
+        if mode == "condenser":
+            raise ValueError("La compensación trabaja con caudal cero.")
+        prescribed_flow = magnitude if mode == "generation" else -magnitude
+        active = shaft_mw(prescribed_flow, p) - p.mechanical_loss_mw
+        if abs(active) > p.base_mva or (mode == "generation" and active <= 0):
+            raise ValueError("Revisa el caudal. La potencia excede la base o no cubre las pérdidas.")
     delta, bias, flow, error = operating_point(mode, p, flow=prescribed_flow)
     initial = np.array([delta, 1.0, bias])
     series, event_results, angle_limit = integrate_timeline(
@@ -256,10 +264,11 @@ def compare_modes(spec):
         raise ValueError("Se requiere un objeto JSON.")
     if spec.get("event", "voltage") not in ("voltage", "frequency"):
         raise ValueError("Para comparar los tres modos, elige tensión o frecuencia de red.")
+    common = {k: v for k, v in spec.items() if k != "flow_m3s"}
     modes, errors = {}, {}
     for mode in TARGET_MW:
         try:
-            modes[mode] = simulate({**spec, "mode": mode})["settling"]
+            modes[mode] = simulate({**common, "mode": mode})["settling"]
         except ValueError as error:
             modes[mode] = None
             errors[mode] = str(error)

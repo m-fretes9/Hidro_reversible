@@ -25,6 +25,27 @@ def interpolate_slice(points, flow_coefficient):
     return None
 
 
+def runner_b_replica():
+    """Re-read Fig. 8 at 1571 x 2223 px. Exclude test markers from the fit."""
+    training = [(115, 51), (152, 68), (177, 75), (211, 66), (242, 78),
+                (263, 83), (278, 94), (306, 119), (329, 146), (349, 169),
+                (369, 197), (421, 261), (445, 294), (507, 381)]
+    held_out = [(196, 58), (298, 111), (394, 226), (473, 332)]
+
+    def coordinates(x, y):
+        return .15 + (x - 121) * .2 / 412, 4 + (424 - y) * 1.2 / 385
+
+    curve = [coordinates(*point) for point in training]
+    checks = []
+    for point in held_out:
+        phi, psi = coordinates(*point)
+        prediction = interpolate_slice(curve, phi)
+        checks.append({"phi": phi, "psi": psi, "prediction": prediction,
+                       "error_pct": 100 * (prediction / psi - 1)})
+    return {"curve": curve, "checks": checks, "phi_tolerance": 2 * .2 / 412,
+            "psi_tolerance": 2 * 1.2 / 385}
+
+
 def pump_diagnostics(flow, speed, head_m, diameter_m, synchronous_rpm):
     area = pi * diameter_m ** 2 / 4
     coefficients, pressures, reference_pressures, reference_efficiencies = [], [], [], []
@@ -40,6 +61,7 @@ def pump_diagnostics(flow, speed, head_m, diameter_m, synchronous_rpm):
         )
 
     return {
+        "replica": runner_b_replica(),
         "flow_coefficient": coefficients,
         "pressure_coefficient": pressures,
         "reference_pressure": reference_pressures,

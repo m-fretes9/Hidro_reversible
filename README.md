@@ -20,6 +20,12 @@ python -m unittest discover -s tests -v
 node --check web/app.js
 ```
 
+## Recorridos reproducibles
+
+En **Simulación**, elegí una magnitud de caudal en m³/s o recuperá la referencia del modo. **Bloques** permite acumular eventos eléctricos e hidráulicos desde el equilibrio sincronizado. **Maniobras** parte de reposo y usa el mismo eje en una secuencia mecánica de arranque, inversión y parada. Tres avances de 180 s completan el ejemplo. Las líneas de órdenes admiten segundo, modo y caudal opcional. Una nueva consigna durante el servicio cambia la carga. Al cambiar H puede ser necesario espaciar las órdenes.
+
+En **Despacho**, elegí 01:45 en el programa original y simulá el intervalo. **Curvas → Bombeo · Liu** muestra la comparación con el rodete B y la comprobación de cuatro marcadores reservados. En **Editar programa, rampas y embalses**, elegí Rampas de generación y evaluá el perfil. Para recorrerlo por segundo, pasá directamente de Despacho a **Unidad 3D**. Desde Curvas o Maniobras se representa la muestra de la simulación seleccionada. El caudal de bombeo sigue siendo ilustrativo.
+
 ## Punto de partida
 
 | Modo | Referencia activa inicial | Caudal |

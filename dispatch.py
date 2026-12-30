@@ -1,5 +1,6 @@
 """Evaluate a prescribed daily schedule in a closed two-reservoir system."""
 from dataclasses import replace
+from math import sqrt
 import re
 
 from model import Parameters, TARGET_MW, number, shaft_mw, simulate
@@ -39,6 +40,49 @@ def parse_program(program):
     return changes
 
 
+def generation_ramps(changes, reference, rate):
+    """Interpolate generation knots. Anchor starts and stops at zero."""
+    knots = {}
+    previous_mode = "idle"
+    for index, (mode, magnitude) in changes.items():
+        if "pumping" in (previous_mode, mode) and "generation" in (previous_mode, mode):
+            raise ValueError("Intercala una parada entre bombeo y generación.")
+        if mode == "generation":
+            if previous_mode == "idle" and index:
+                if changes.get(index - 1, (None,))[0] == "pumping":
+                    raise ValueError("Reserva un intervalo detenido antes del arranque.")
+                knots[index - 1] = 0
+            knots[index] = reference if magnitude is None else magnitude
+        elif previous_mode == "generation":
+            knots[index] = 0
+        previous_mode = mode
+    if previous_mode == "generation":
+        knots[INTERVALS] = knots[max(changes)]
+
+    ramps = {}
+    for left, right in zip(knots, list(knots)[1:]):
+        if knots[left] == knots[right] == 0:
+            continue
+        slope = (knots[right] - knots[left]) / (right - left)
+        if abs(slope) > rate * 15 + 1e-9:
+            raise ValueError("La rampa supera el límite en m³/s por minuto.")
+        for index in range(left, right):
+            start = knots[left] + slope * (index - left)
+            ramps[index] = (start, start + slope)
+    return ramps
+
+
+def service_fraction(q0, q1, volume):
+    # Integral of a linear ramp until the reservoir reaches its boundary.
+    average = volume / STEP_SECONDS
+    if average <= 0:
+        return 0.0
+    if average >= (q0 + q1) / 2 - 1e-10:
+        return 1.0
+    end_flow = sqrt(max(0, q0 ** 2 + 2 * (q1 - q0) * average))
+    return 2 * average / (q0 + end_flow)
+
+
 def evaluate_schedule(spec):
     if not isinstance(spec, dict):
         raise ValueError("Se requiere un objeto JSON.")
@@ -63,6 +107,18 @@ def evaluate_schedule(spec):
         mode: (TARGET_MW[mode] + params.mechanical_loss_mw) / abs(shaft_mw(sign, params))
         for mode, sign in (("generation", 1), ("pumping", -1))
     }
+    profile = spec.get("profile", "steps")
+    if profile not in ("steps", "ramps"):
+        raise ValueError("Selecciona escalones o rampas.")
+    ramps = {}
+    if profile == "ramps":
+        rate = number(spec, "ramp_rate", 3, .01, 10)
+        ramps = generation_ramps(changes, reference_flow["generation"], rate)
+        # One conservative ceiling keeps adjacent knots continuous.
+        worst = replace(params, head_m=head(upper_max))
+        max_flow = (params.base_mva + params.mechanical_loss_mw) / shaft_mw(1, worst)
+    turbine_mw = shaft_mw(1, params) / params.head_m
+    pump_mw = -shaft_mw(-1, params) / params.head_m
     rows = []
     setting = changes[0]
     for index in range(INTERVALS):
@@ -73,7 +129,14 @@ def evaluate_schedule(spec):
         )
         requested_flow = flow
         unit_limited = False
-        if magnitude is not None and flow:
+        if index in ramps:
+            mode = "generation"
+            left, right = ramps[index]
+            requested_flow = (left + right) / 2
+            start_flow, end_flow = min(left, max_flow), min(right, max_flow)
+            flow = (start_flow + end_flow) / 2
+            unit_limited = max(left, right) > max_flow
+        elif flow and (magnitude is not None or profile == "ramps"):
             # Explicit setpoints use an active-power ceiling at the larger
             # head attainable in the interval. Legacy references keep their
             # original behavior.
@@ -86,15 +149,35 @@ def evaluate_schedule(spec):
                 flow *= ceiling / (per_discharge * abs(flow))
             if flow > 0 and shaft_mw(flow, replace(params, head_m=min(head(upper), head(trial_volume)))) <= params.mechanical_loss_mw:
                 raise ValueError("La consigna de generación no cubre las pérdidas mecánicas en este tramo.")
+        if index not in ramps:
+            start_flow = end_flow = flow
         requested = upper - flow * STEP_SECONDS
         next_upper = min(upper_max, max(upper_min, requested))
         moved = upper - next_upper
         fraction = abs(moved / (flow * STEP_SECONDS)) if flow else 0.0
+        if index in ramps:
+            fraction = service_fraction(start_flow, end_flow, moved)
+            flow = moved / (STEP_SECONDS * fraction) if fraction else 0
         mean_head = head((upper + next_upper) / 2)
         active_mw = (
             shaft_mw(flow, replace(params, head_m=mean_head)) - params.mechanical_loss_mw
         ) if flow else 0.0
+        if index in ramps and fraction and active_mw <= 0:
+            raise ValueError("La rampa de generación no cubre las pérdidas medias.")
+        stop_flow = start_flow + fraction * (end_flow - start_flow)
+        trace = []
+        for t in (0, fraction / 2, fraction):
+            q = start_flow + t * (end_flow - start_flow) if fraction else 0
+            v = upper - STEP_SECONDS * t * (start_flow + q) / 2
+            power = shaft_mw(q, replace(params, head_m=head(v))) - params.mechanical_loss_mw if fraction else 0
+            trace.append([index / 4 + t / 4, q, power])
+        if fraction < 1 - 1e-9:
+            trace.extend([[trace[-1][0], 0, 0], [(index + 1) / 4, 0, 0]])
         rows.append({
+            "trajectory": trace,
+            "last_running_flow_m3s": stop_flow if fraction else 0,
+            "start_flow_m3s": start_flow if fraction else 0,
+            "end_flow_m3s": end_flow if fraction >= 1 - 1e-9 else 0,
             "hour": index / 4,
             "mode": mode,
             "running_fraction": min(1.0, fraction),
@@ -102,7 +185,7 @@ def evaluate_schedule(spec):
             "average_mw": active_mw * min(1.0, fraction),
             "requested_flow_m3s": requested_flow,
             "unit_limited": unit_limited,
-            "illustrative_pump_setpoint": mode == "pumping" and magnitude is not None,
+            "illustrative_pump_setpoint": mode == "pumping",
             "average_flow_m3s": moved / STEP_SECONDS,
             "running_flow_m3s": flow if fraction else 0.0,
             "running_head_m": mean_head,
@@ -114,6 +197,9 @@ def evaluate_schedule(spec):
 
     return {
         "rows": rows,
+        "hydraulics": {"slope": 1 / UPPER_AREA_M2 + 1 / LOWER_AREA_M2,
+                       "generation": turbine_mw, "pumping": pump_mw,
+                       "loss_mw": params.mechanical_loss_mw},
         "final": {"hour": 24, "upper_m3": upper, "lower_m3": total - upper, "head_m": head(upper)},
         "summary": {
             "generation_mwh": sum(max(0, row["average_mw"]) for row in rows) / 4,

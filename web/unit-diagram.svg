@@ -1,39 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 930 425" role="img" aria-labelledby="title description" font-family="system-ui,sans-serif">
-  <title id="title">Diagrama funcional de la unidad reversible</title>
-  <desc id="description">El circuito azul conecta los embalses con la bomba-turbina. Un eje gris une rodete y generador. Los bornes eléctricos negros envían la medida de tensión al AVR, que controla el excitador y el campo del rotor.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 548" font-family="system-ui,sans-serif" font-size="15">
+  <title>Unidad Francis reversible y excitación del rotor</title>
   <defs>
-    <marker id="blue" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto-start-reverse"><path d="M0 0L5 2.5L0 5Z" fill="#1765a1"/></marker>
-    <marker id="black" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto-start-reverse"><path d="M0 0L5 2.5L0 5Z" fill="#161616"/></marker>
+    <marker id="blue" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto-start-reverse"><path d="M0 0L5 2.5L0 5Z" fill="#1166ae"/></marker>
+    <marker id="black" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto-start-reverse"><path d="M0 0L5 2.5L0 5Z" fill="black"/></marker>
   </defs>
-  <rect width="930" height="425" fill="#f6fafc" rx="12"/>
-  <g fill="none" stroke="#1765a1" stroke-width="3">
-    <path d="M27 91V137H122V91M27 109Q39 101 51 109T75 109T99 109T123 109"/>
-    <path d="M122 125H171M217 125H278M367 125H415M497 125H532V192H575" marker-end="url(#blue)"/>
-    <path d="M171 109L217 141V109L171 141Z"/>
-    <rect x="278" y="101" width="89" height="48" rx="6"/>
-    <path d="M290 134l12-18m11 18 12-18m11 18 12-18"/>
-    <circle cx="456" cy="125" r="41"/><path d="M432 102L473 125L432 148"/>
-    <path d="M575 167V222H690V167M575 188Q590 181 605 188T635 188T665 188T690 188"/>
+  <style>
+    .water {marker-end:url(#blue)}
+    .power {marker-end:url(#black)}
+    #pump:target ~ g .water {marker-start:url(#blue);marker-end:none}
+    #consume:target ~ g .power, #pump:target ~ g .power {marker-start:url(#black);marker-end:none}
+    #consume:target ~ g .water, #idle:target ~ g .water, #idle:target ~ g .power, #admission:target ~ g .power {marker-end:none}
+  </style>
+  <rect width="600" height="548" fill="#f5faff" rx="10"/>
+  <g id="admission"/><g id="pump"/><g id="idle"/><g id="consume"/>
+  <g fill="none" stroke="#1166ae" stroke-width="3">
+    <path d="M22 52V103H124V52M22 70q13-10 26 0t26 0t26 0t24 0"/>
+    <path d="M124 86H175M211 86H272M358 86H460V142"/>
+    <path class="water" d="M222 86H257"/>
+    <path d="M175 71L211 101V71L175 101Z"/>
+    <rect x="272" y="63" width="86" height="46" rx="5"/>
+    <path d="M286 96l13-20m6 20 13-20m6 20 13-20"/>
+    <circle cx="460" cy="180" r="38"/>
+    <path d="M438 159L481 180L438 201"/>
+    <path d="M422 180H136V214H111"/>
+    <path class="water" d="M380 180H315"/>
+    <path d="M20 184V230H111V184M20 199q12-9 24 0t24 0t24 0t19 0"/>
   </g>
-  <g fill="none" stroke="#595f64" stroke-width="4"><path d="M456 166V270"/><path d="M446 199H466m-20 24h20"/></g>
-  <g fill="none" stroke="#161616" stroke-width="2.6">
-    <circle cx="456" cy="304" r="35"/><path d="M434 304q11-24 22 0t22 0"/>
-    <path d="M491 304H621" marker-end="url(#black)"/><circle cx="628" cy="304" r="5"/>
-    <circle cx="660" cy="304" r="5"/><circle cx="692" cy="304" r="5"/>
-    <path d="M628 310v62H738v-61" stroke-dasharray="6 5" marker-end="url(#black)"/>
-    <rect x="737" y="265" width="155" height="46" rx="6"/>
-    <path d="M812 265v-38" stroke-dasharray="6 5" marker-end="url(#black)"/>
-    <rect x="737" y="181" width="155" height="46" rx="6"/>
-    <path d="M737 204H630V249H481v31" stroke-dasharray="6 5" marker-end="url(#black)"/>
+  <g fill="#0a568e" text-anchor="middle">
+    <text x="81" y="33">Embalse superior</text><text x="193" y="125">Válvula</text>
+    <text x="314" y="33">Distribuidor</text><text x="470" y="63">Tubería forzada</text>
+    <text x="513" y="119">Q, H</text><text x="324" y="157">Aspiración</text>
+    <text x="81" y="256">Embalse inferior</text><text x="382" y="225" text-anchor="end">Bomba-turbina</text>
   </g>
-  <g fill="#102635" font-size="14">
-    <text x="27" y="78">Embalse superior</text><text x="149" y="82">Tubería forzada</text><text x="171" y="164">Válvula</text>
-    <text x="281" y="83">Distribuidor</text><text x="408" y="67">Bomba-turbina</text><text x="505" y="112">Q, H</text>
-    <text x="525" y="156">Aspiración</text><text x="577" y="159">Embalse inferior</text>
-    <text x="365" y="225">Eje · T, ω</text><text x="398" y="364">Máquina síncrona</text>
-    <text x="525" y="293">V, I, P, Q</text><text x="619" y="337">Terminales</text>
-    <text x="783" y="293">AVR</text><text x="778" y="209">Excitador</text>
-    <text x="744" y="369">Medición V</text><text x="498" y="240">Campo del rotor · E</text>
-    <text x="500" y="391" font-size="12">Línea discontinua: señal o excitación. Eje: gris. Flechas azules: turbinado.</text>
+  <path stroke="#687681" stroke-width="5" d="M460 218V302M447 248h26m-26 12h26"/>
+  <text x="482" y="260" fill="#445560">Eje · T, ω</text>
+  <g fill="none" stroke="black" stroke-width="2.5">
+    <circle cx="460" cy="346" r="44"/>
+    <path d="M434 346q13-35 26 0t26 0"/>
+    <path d="M422 324H247M416 346H247M422 368H247"/>
+    <circle cx="241" cy="324" r="6"/><circle cx="241" cy="346" r="6"/><circle cx="241" cy="368" r="6"/>
+    <path class="power" d="M384 324H341"/>
+    <rect x="56" y="443" width="112" height="48" rx="6"/>
+    <rect x="267" y="443" width="119" height="48" rx="6"/>
+    <path d="M235 368H112V443" stroke-dasharray="6 4" marker-end="url(#black)"/>
+    <path d="M168 467H267M386 467H460V390" stroke-dasharray="6 4" marker-end="url(#black)"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="202" y="300">Bornes</text>
+    <text x="217" y="329">U</text><text x="217" y="351">V</text><text x="217" y="358" transform="translate(0 31)">W</text>
+    <text x="335" y="300">V, I, P, Q</text>
+    <text x="507" y="288">Estator</text>
+    <text x="113" y="473">AVR</text><text x="326" y="473">Excitador</text>
+    <text x="127" y="419" text-anchor="start">Medición V</text><text x="217" y="452">Mando</text>
+    <text x="479" y="427" text-anchor="start">Campo</text><text x="479" y="446" text-anchor="start">del rotor</text>
+    <text x="300" y="526" fill="#445560">Líneas discontinuas · medición, control y excitación</text>
   </g>
 </svg>

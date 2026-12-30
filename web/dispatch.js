@@ -23,8 +23,16 @@ function drawDay() {
   const { rows, final } = day;
   const step = (key) => rows.flatMap(({ hour, [key]: value }) => [[hour, value], [hour + .25, value]]);
   const boundary = (key, scale = 1) => [...rows, final].map((row) => [row.hour, row[key] / scale]);
-  plotDay("dispatch-power", [{ points: step("average_mw"), color: "#72e3cb" }], "MW");
-  plotDay("dispatch-flow", [{ points: step("requested_flow_m3s"), color: "#ffc382" }, { points: step("average_flow_m3s"), color: "#72e3cb" }], "m³/s");
+  const trajectory = index => rows.flatMap(row => row.trajectory.map(point => [point[0],point[index]]));
+  plotDay("dispatch-power", [
+    {points:step("average_mw"), color:"#a7bbc9"},
+    {points:trajectory(2), color:"#72e3cb"},
+  ], "MW");
+  plotDay("dispatch-flow", [
+    {points:step("requested_flow_m3s"), color:"#ffc382"},
+    {points:step("average_flow_m3s"), color:"#a7bbc9"},
+    {points:trajectory(1), color:"#72e3cb"},
+  ], "m³/s");
   plotDay("dispatch-volume", [
     { points: boundary("upper_m3", 1000), color: "#72e3cb" },
     { points: boundary("lower_m3", 1000), color: "#ffc382" },
@@ -49,7 +57,9 @@ function showIntervals(rows) {
   }));
   const choices = rows.flatMap((row, index) => row.running_fraction > 0
     ? [new Option(`${intervalTime(row.hour)} · ${scheduledModes[row.mode]}`, index)] : []);
+  const selected = inspectInterval.value;
   inspectInterval.replaceChildren(...choices);
+  if (choices.some(option => option.value === selected)) inspectInterval.value = selected;
   inspectForm.hidden = choices.length === 0;
   inspectStatus.textContent = "";
 }
@@ -67,11 +77,14 @@ dispatchForm.addEventListener("submit", async (event) => {
     }
     payload[id] = input.valueAsNumber;
   }
+  if ("ramp_rate" in payload) payload.ramp_rate = Number(payload.ramp_rate);
   payload.upper_m3 = Number(payload.upper_m3);
   payload.lower_m3 = Number(payload.lower_m3);
   button.disabled = true;
   day = undefined;
+  if (source === "day") source = "scenario";
   dispatchResult.hidden = true;
+  byId("state").textContent = "";
   dispatchStatus.textContent = "Evaluando programa…";
   try {
     const response = await fetch("/api/dispatch", {
@@ -85,9 +98,11 @@ dispatchForm.addEventListener("submit", async (event) => {
     dispatchResult.hidden = false;
     drawDay();
     showIntervals(data.rows);
+    if (pageName === "day") showInterval();
     const pumpWarning = summary.illustrative_pump_intervals ? " · Caudal prescrito en bombeo: hipótesis, pendiente de validar con la característica de la máquina y la conducción." : "";
     dispatchStatus.textContent = `Generación: ${format(summary.generation_mwh, 1)} MWh · Consumo: ${format(summary.pumping_mwh, 1)} MWh · Intervalos limitados por embalse: ${summary.limited_intervals} · Volúmenes finales: ${format(final.upper_m3, 0)} y ${format(final.lower_m3, 0)} m³ · Intervalos limitados por potencia activa: ${summary.unit_limited_intervals}.${pumpWarning}`;
   } catch (error) {
+    byId("edit-day").open = true;
     dispatchStatus.textContent = error.message;
   } finally {
     button.disabled = false;
@@ -96,6 +111,10 @@ dispatchForm.addEventListener("submit", async (event) => {
 
 inspectForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (program.value !== evaluatedSchedule.program || byId("profile").value !== evaluatedSchedule.profile) {
+    inspectStatus.textContent = "Evaluá el programa editado antes de simular.";
+    return;
+  }
   const electrical = { inertia_model: document.getElementById("inertia_model").value };
   for (const id of ["inertia", "grid_x", "machine_x_pu", "avr_gain", "avr_time_s", "rotor_mass_kg", "rotor_gyration_m", "runner_mass_kg", "runner_gyration_m"]) {
     const input = document.getElementById(id);
@@ -125,7 +144,8 @@ inspectForm.addEventListener("submit", async (event) => {
     const title = `Programa ${intervalTime(row.hour)} · ${scheduledModes[row.mode]}`;
     updateResults(data, title, "Tensión de red −3 %");
     inspectStatus.textContent = `${title}. Salto medio ${format(row.running_head_m, 2)} m · caudal en servicio ${format(row.running_flow_m3s, 2)} m³/s · ${format(100 * row.running_fraction, 1)} % del intervalo en servicio.`;
-    document.getElementById("chart-title").focus();
+    chooseCurve(row.mode === "pumping" ? "pump" : "main");
+    showPage("curves");
   } catch (error) {
     inspectStatus.textContent = error.message;
   } finally {
@@ -138,7 +158,7 @@ new ResizeObserver(drawDay).observe(dispatchResult);
 document.getElementById("dispatch-export").addEventListener("click", () => {
   if (!day) return;
   const columns = ["hour", "mode", "requested_flow_m3s", "running_flow_m3s",
-    "average_flow_m3s", "running_fraction", "average_mw", "upper_m3", "lower_m3", "head_m",
+    "start_flow_m3s", "end_flow_m3s", "last_running_flow_m3s", "average_flow_m3s", "running_fraction", "average_mw", "upper_m3", "lower_m3", "head_m",
     "running_head_m", "limited", "unit_limited", "illustrative_pump_setpoint"];
   const csv = [columns.join(","), ...day.rows.map((row) => columns.map((key) => row[key]).join(","))];
   const url = URL.createObjectURL(new Blob([csv.join("\n")], { type: "text/csv" }));

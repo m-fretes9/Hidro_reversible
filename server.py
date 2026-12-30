@@ -6,6 +6,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from maneuver import maneuver
 from dispatch import evaluate_schedule, simulate_interval
 from model import compare_modes, simulate
 
@@ -17,7 +18,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_POST(self):
-        endpoint = {"/api/simulate": simulate, "/api/dispatch": evaluate_schedule,
+        endpoint = {"/api/maneuver": maneuver, "/api/simulate": simulate, "/api/dispatch": evaluate_schedule,
                     "/api/dispatch/simulate": simulate_interval, "/api/compare": compare_modes}.get(self.path)
         if endpoint is None:
             self.send_error(404)

@@ -35,7 +35,7 @@ function operatingPlot(id, xRange, yRange, xUnit, yUnit, digits = 0) {
     c.fillStyle = "#a7bbc9";
   }
   c.textAlign = "right";
-  c.fillText(yUnit, left, 12);
+  c.fillText(yUnit, Math.max(left, c.measureText(yUnit).width + 3), 12);
   for (let tick = 0; tick <= 4; tick += 1) {
     const value = yRange[0] + tick * (yRange[1] - yRange[0]) / 4;
     path([[xRange[0], value], [xRange[1], value]], "#2a3b49");
@@ -91,9 +91,18 @@ function drawPumpReference(pump, sample) {
     return;
   }
   pressure.point(phi, psi, "#ffc382");
+  if (pressureAtPhi !== null) {
+    pressure.dashed([[phi, psi], [phi, pressureAtPhi]], "#aac5cd");
+    pressure.point(phi, pressureAtPhi, "#72e3cb", true);
+  }
+  const replica = pump.replica;
+  const errors = replica.checks.map(row => Math.abs(row.error_pct));
+  document.getElementById("replica").textContent = "Rodete B · comprobación de lectura a 13°. " +
+    replica.checks.map(row => `φ ${format(row.phi, 4)} → ψ leído ${format(row.psi, 3)}, interpolado ${format(row.prediction, 3)}`).join(" · ") +
+    `. Error máximo ${format(Math.max(...errors), 2)} %. Lectura ±2 px (φ ±0,001 y ψ ±0,0063). Cuatro puntos reservados de la misma figura. Falta validación independiente de planta.`;
   const pressureContext = pressureAtPhi === null
     ? "Caudal fuera del rango publicado del corte a 13°."
-    : `ψ de referencia a este φ: ${format(pressureAtPhi, 3)}.`;
+    : `Referencia (cuadrado) ψ = ${format(pressureAtPhi, 4)} · desvío ${format(100*(psi/pressureAtPhi-1), 2)} %.`;
   describeOperatingPoint("pump-pressure", `Simulación: φ = ${format(phi, 3)} · ψ = ${format(psi, 3)}. ${pressureContext}`);
   if (efficiencyAtPhi !== null) efficiency.point(phi, efficiencyAtPhi, "#ffc382");
   describeOperatingPoint("pump-efficiency", efficiencyAtPhi === null
@@ -161,12 +170,7 @@ function drawOperation() {
   hq.point(magnitude, head, "#ffc382");
   describeOperatingPoint("hq", `Caudal firmado ${format(flow, 2)} m³/s · salto ${format(head, 1)} m · eje ${format(operation.shaft_mw[sample], 2)} MW · velocidad ${format(series.speed[sample], 4)} pu.`);
 
-  const directions = {
-    generation: "Agua del embalse superior al inferior · energía del eje hacia la red.",
-    pumping: "Agua del embalse inferior al superior · energía de la red hacia el eje.",
-    condenser: "Caudal nulo · intercambio de reactivos en bornes y consumo activo por pérdidas.",
-  };
-  document.getElementById("unit-flow").textContent = directions[operation.mode];
+
   drawPumpReference(operation.pump_reference, sample);
 }
 

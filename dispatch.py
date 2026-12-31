@@ -3,6 +3,7 @@ from dataclasses import replace
 from math import sqrt
 import re
 
+from pump_system import circuit, intersection
 from model import Parameters, TARGET_MW, number, shaft_mw, simulate
 
 STEP_SECONDS = 900
@@ -10,6 +11,7 @@ INTERVALS = 96
 CAPACITY_M3 = 800_000.0
 UPPER_AREA_M2 = 200_000.0
 LOWER_AREA_M2 = 300_000.0
+VOLUME_SLOPE = 1 / UPPER_AREA_M2 + 1 / LOWER_AREA_M2
 MODE_NAMES = {"generacion": "generation", "bombeo": "pumping", "parada": "idle"}
 DEFAULT_PROGRAM = "00:00 bombeo\n02:00 parada\n18:00 generacion\n20:00 parada"
 
@@ -101,8 +103,9 @@ def evaluate_schedule(spec):
 
     def head(volume):
         # Lower-volume change is the negative of upper-volume change.
-        return params.head_m + (volume - upper_initial) * (1 / UPPER_AREA_M2 + 1 / LOWER_AREA_M2)
+        return params.head_m + (volume - upper_initial) * VOLUME_SLOPE
 
+    system = circuit(spec["pump_system"]) if "pump_system" in spec else None
     reference_flow = {
         mode: (TARGET_MW[mode] + params.mechanical_loss_mw) / abs(shaft_mw(sign, params))
         for mode, sign in (("generation", 1), ("pumping", -1))
@@ -129,7 +132,19 @@ def evaluate_schedule(spec):
         )
         requested_flow = flow
         unit_limited = False
-        if index in ramps:
+        coupled = mode == "pumping" and system is not None
+        loss_head = 0.
+        if coupled:
+            if magnitude is not None:
+                raise ValueError("Quitá el caudal de las líneas de bombeo para resolver la intersección.")
+            space = upper_max - upper
+            flow = -intersection(system, head(upper), VOLUME_SLOPE, space, STEP_SECONDS) if space > 0 else 0.
+            loss_head = system["resistance"] * flow ** 2
+            last_head = head(upper + min(space, -flow * STEP_SECONDS)) + loss_head
+            power = shaft_mw(flow, replace(params, head_m=last_head)) - params.mechanical_loss_mw
+            if abs(power) > params.base_mva:
+                raise ValueError(f"Intervalo {index}: la intersección exige {abs(power):.2f} MW y supera 125 MW.")
+        elif index in ramps:
             mode = "generation"
             left, right = ramps[index]
             requested_flow = (left + right) / 2
@@ -158,7 +173,8 @@ def evaluate_schedule(spec):
         if index in ramps:
             fraction = service_fraction(start_flow, end_flow, moved)
             flow = moved / (STEP_SECONDS * fraction) if fraction else 0
-        mean_head = head((upper + next_upper) / 2)
+        static_head = head((upper + next_upper) / 2)
+        mean_head = static_head + loss_head
         active_mw = (
             shaft_mw(flow, replace(params, head_m=mean_head)) - params.mechanical_loss_mw
         ) if flow else 0.0
@@ -169,7 +185,7 @@ def evaluate_schedule(spec):
         for t in (0, fraction / 2, fraction):
             q = start_flow + t * (end_flow - start_flow) if fraction else 0
             v = upper - STEP_SECONDS * t * (start_flow + q) / 2
-            power = shaft_mw(q, replace(params, head_m=head(v))) - params.mechanical_loss_mw if fraction else 0
+            power = shaft_mw(q, replace(params, head_m=head(v) + loss_head)) - params.mechanical_loss_mw if fraction else 0
             trace.append([index / 4 + t / 4, q, power])
         if fraction < 1 - 1e-9:
             trace.extend([[trace[-1][0], 0, 0], [(index + 1) / 4, 0, 0]])
@@ -181,11 +197,14 @@ def evaluate_schedule(spec):
             "hour": index / 4,
             "mode": mode,
             "running_fraction": min(1.0, fraction),
-            "limited": flow != 0 and abs(requested - next_upper) > 1e-8,
+            "limited": abs(requested - next_upper) > 1e-8 or (coupled and not flow),
             "average_mw": active_mw * min(1.0, fraction),
             "requested_flow_m3s": requested_flow,
             "unit_limited": unit_limited,
-            "illustrative_pump_setpoint": mode == "pumping",
+            "illustrative_pump_setpoint": mode == "pumping" and not coupled,
+            "pump_intersection": coupled and bool(fraction),
+            "static_mean_head_m": static_head,
+            "loss_head_m": loss_head,
             "average_flow_m3s": moved / STEP_SECONDS,
             "running_flow_m3s": flow if fraction else 0.0,
             "running_head_m": mean_head,
@@ -197,7 +216,8 @@ def evaluate_schedule(spec):
 
     return {
         "rows": rows,
-        "hydraulics": {"slope": 1 / UPPER_AREA_M2 + 1 / LOWER_AREA_M2,
+        "pump_system": system,
+        "hydraulics": {"slope": VOLUME_SLOPE,
                        "generation": turbine_mw, "pumping": pump_mw,
                        "loss_mw": params.mechanical_loss_mw},
         "final": {"hour": 24, "upper_m3": upper, "lower_m3": total - upper, "head_m": head(upper)},
@@ -218,7 +238,8 @@ def simulate_interval(spec):
     if type(index) is not int or not 0 <= index < INTERVALS:
         raise ValueError("El intervalo debe estar entre 0 y 95.")
     schedule = spec.get("schedule")
-    row = evaluate_schedule(schedule)["rows"][index]
+    day = evaluate_schedule(schedule)
+    row = day["rows"][index]
     if row["running_fraction"] == 0:
         raise ValueError("La unidad está detenida durante todo el intervalo.")
     electrical = spec.get("electrical", {})
@@ -231,6 +252,24 @@ def simulate_interval(spec):
         if key in schedule:
             simulation[key] = schedule[key]
     simulation.update(mode=row["mode"], event="voltage")
-    result = simulate(simulation, dispatch_point=row)
+    point = row
+    if "second" in spec:
+        second = spec["second"]
+        if type(second) is not int or not 0 <= second < STEP_SECONDS:
+            raise ValueError("El segundo debe ser un entero entre 0 y 899.")
+        service_time = row["running_fraction"] * STEP_SECONDS
+        if second >= service_time:
+            raise ValueError("La unidad ya está detenida en ese segundo del intervalo.")
+        start = row["start_flow_m3s"]
+        q = start + (row["last_running_flow_m3s"] - start) * second / service_time
+        if not q:
+            raise ValueError("Elegí un segundo con caudal en servicio.")
+        static = row["head_m"] - VOLUME_SLOPE * second * (start + q) / 2
+        point = dict(row, running_flow_m3s=q, running_head_m=static + row["loss_head_m"])
+    result = simulate(simulation, dispatch_point=point)
+    if row["pump_intersection"]:
+        result["operation"]["pump_system"] = day["pump_system"]
+    if "second" in spec:
+        result["dispatch_second"] = second
     result["dispatch_interval"] = row
     return result

@@ -84,7 +84,7 @@ function showPage(name) {
     const row = day.rows[inspectInterval.value];
     mode.value = row.mode;
     updateEvent();
-    discharge.value = Math.abs(row.requested_flow_m3s).toFixed(4);
+    discharge.value = Math.abs(row.pump_intersection ? row.running_flow_m3s : row.requested_flow_m3s).toFixed(4);
   }
   refreshState();
   window.scrollTo(0, 0);
@@ -100,8 +100,15 @@ document.querySelectorAll("[data-page]").forEach((b) => (b.onclick = () => showP
 document.querySelectorAll("[data-curve]").forEach((b) => (b.onclick = () => chooseCurve(b.dataset.curve)));
 
 function flowSettings() {
+  const row = source === "day" ? day?.rows[inspectInterval.value] : result?.dispatch_interval;
+  const solved = pageName === "machine" && ["interval", "day"].includes(source) &&
+    row?.pump_intersection && mode.value === "pumping";
   const blocked = mode.value === "condenser";
-  discharge.disabled = slider.disabled = blocked;
+  byId("restore-flow").hidden = solved;
+  discharge.disabled = slider.disabled = blocked || solved;
+  byId("settings").querySelector("button.run").hidden = solved;
+  document.querySelector('label[for="discharge"]').textContent = solved
+    ? "Caudal calculado · m³/s" : "Caudal solicitado · m³/s";
   const estimate =
     mode.value === "generation"
       ? 101000 / (9.80665 * byId("head_m").value * byId("turbine_efficiency").value)
@@ -117,11 +124,11 @@ function flowSettings() {
       : discharge.value
         ? "Consigna manual · generación"
         : "Referencia de potencia · 100 MW";
-  const row = source === "day" ? day?.rows[inspectInterval.value] : result?.dispatch_interval;
+  if (solved) byId("flow-note").textContent = "Intersección a 300 rpm. Editá la conducción en Despacho.";
   byId("apply-interval").hidden = !(
     ["interval", "day"].includes(source) &&
     pageName === "machine" &&
-    row?.mode === mode.value &&
+    !solved && row?.mode === mode.value &&
     evaluatedSchedule &&
     row.hour === day?.rows[inspectInterval.value]?.hour
   );
@@ -148,7 +155,7 @@ function displayScenario(data, label) {
   if (row) {
     mode.value = row.mode;
     updateEvent();
-    discharge.value = Math.abs(row.requested_flow_m3s).toFixed(4);
+    discharge.value = Math.abs(row.pump_intersection || data.dispatch_second !== undefined ? data.series.flow[0] : row.requested_flow_m3s).toFixed(4);
   }
   chooseCurve(data.operation.mode === "pumping" ? "pump" : "main");
   refreshState();
@@ -157,11 +164,16 @@ function displayScenario(data, label) {
 function showInterval() {
   const row = day.rows[inspectInterval.value];
   if (!row) {
+    byId("system-summary").hidden = true;
     byId("state").textContent = "Sin servicio";
     source = "scenario";
     return;
   }
   source = "day";
+  const summary = byId("system-summary");
+  summary.hidden = !row.pump_intersection;
+  summary.textContent = row.pump_intersection
+    ? `Bomba a 13° · ${format(row.static_mean_head_m)} m de salto estático + ${format(row.loss_head_m)} m de pérdidas = ${format(row.running_head_m)} m. Referencia ${format(row.requested_flow_m3s)} m³/s · calculado ${format(row.running_flow_m3s)} m³/s.` : "";
   byId("state").textContent =
     `${intervalTime(row.hour)} · ${scheduledModes[row.mode]} · ${format(row.average_mw)} MW · ${format(row.average_flow_m3s)} m³/s`;
 }
@@ -170,8 +182,7 @@ byId("apply-interval").onclick = () => {
   const row = day.rows[inspectInterval.value];
   if (
     !discharge.reportValidity() ||
-    program.value !== evaluatedSchedule.program ||
-    profile !== evaluatedSchedule.profile
+    scheduleChanged()
   ) {
     byId("status").textContent = "Verificá el caudal y evaluá el programa editado.";
     return;
@@ -195,6 +206,7 @@ function refreshState() {
   if (pageName === "day") return;
   const daily = source === "day" && day?.rows[inspectInterval.value];
   byId("day-position").hidden = !daily;
+  byId("inspect-sample").hidden = !daily;
   unitSample.hidden = byId("sample-label").hidden = !!daily;
   if (pageName === "moves" && !moves) {
     byId("state").textContent = "Reposo · 0 s";
@@ -209,11 +221,12 @@ function refreshState() {
     flow = running ? daily.start_flow_m3s + ((daily.last_running_flow_m3s - daily.start_flow_m3s) * t) / f : 0;
     rpm = running ? (daily.mode === "pumping" ? -300 : 300) : 0;
     const volume = (time * (daily.start_flow_m3s + flow)) / 2;
-    const head = daily.head_m - volume * day.hydraulics.slope;
+    const head = daily.head_m - volume * day.hydraulics.slope + daily.loss_head_m;
+    byId("inspect-sample").disabled = !running || !flow;
     power = running ? day.hydraulics[daily.mode] * flow * head - day.hydraulics.loss_mw : 0;
     requested = daily.requested_flow_m3s;
     label = intervalTime(daily.hour) + " · " + scheduledModes[daily.mode];
-    byId("day-time").textContent = time + " s";
+    byId("day-time").textContent = time + " s" + (running ? " · " + format(head) + " m" : " · parada");
   } else if (source === "moves" && moves) {
     const sample = moves.samples[moveSample.valueAsNumber];
     ({ flow, rpm, time, active: power, phase: label } = sample);
@@ -237,16 +250,26 @@ function refreshState() {
     unitSample.max = operatingSample.max;
     unitSample.value = i;
   } else return;
+  const reference = daily ? daily.pump_intersection : source === "interval" && result?.dispatch_interval?.pump_intersection;
+  const requestLabel = reference ? "Referencia" : daily || source === "interval" ? "Pedido medio" : "Pedido";
   const text = `${label} · ${format(time)} s · ${format(power)} MW · ${format(flow)} m³/s`;
   byId("state").textContent = text;
   byId("flow-result").textContent =
-    `${daily || source === "interval" ? "Pedido medio" : "Pedido"} ${format(requested)} · efectivo ${format(flow)} m³/s`;
+    `${requestLabel} ${format(requested)} · efectivo ${format(flow)} m³/s`;
   byId("machine-readout").textContent =
-    `Consigna ${format(requested)} · efectivo ${format(flow)} m³/s · ${format(rpm, 1)} rpm · ${power > 0 ? "Entrega a red" : power < 0 ? "Consumo de red" : "Sin intercambio"}`;
+    `${requestLabel} ${format(requested)} · efectivo ${format(flow)} m³/s · ${format(rpm, 1)} rpm · ${power > 0 ? "Entrega a red" : power < 0 ? "Consumo de red" : "Sin intercambio"}`;
   updateUnitState(flow, rpm, power);
 }
 
 byId("day-minute").oninput = refreshState;
+byId("inspect-sample").onclick = () => {
+  inspectSecond.value = byId("day-minute").value;
+  showPage("day");
+  inspectForm.requestSubmit();
+};
+inspectSecond.oninput = () => {
+  if (inspectSecond.validity.valid) byId("day-minute").value = inspectSecond.value || 450;
+};
 operatingSample.addEventListener("input", refreshState);
 unitSample.oninput = () => {
   const active = source === "moves" ? moveSample : operatingSample;

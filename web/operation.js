@@ -90,11 +90,11 @@ function drawPumpReference(pump, sample) {
     describeOperatingPoint("pump-efficiency", "Lectura no disponible para esta muestra.");
     return;
   }
-  pressure.point(phi, psi, "#ffc382");
   if (pressureAtPhi !== null) {
     pressure.dashed([[phi, psi], [phi, pressureAtPhi]], "#aac5cd");
     pressure.point(phi, pressureAtPhi, "#72e3cb", true);
   }
+  pressure.point(phi, psi, "#ffc382");
   const replica = pump.replica;
   const errors = replica.checks.map(row => Math.abs(row.error_pct));
   document.getElementById("replica").textContent = "Rodete B · comprobación de lectura a 13°. " +
@@ -108,6 +108,43 @@ function drawPumpReference(pump, sample) {
   describeOperatingPoint("pump-efficiency", efficiencyAtPhi === null
     ? "Caudal fuera del rango publicado del corte a 16°."
     : `Lectura relativa del rodete B a este φ: ${format(efficiencyAtPhi, 1)} %.`);
+}
+
+function drawHydraulics(magnitude, head, data) {
+  const system = data.operation.pump_system;
+  const guide = document.getElementById("hq-guide");
+  const method = document.getElementById("pump-method");
+  if (system) {
+    const row = data.dispatch_interval;
+    const left = system.curve[0][0], right = system.curve.at(-1)[0];
+    const base = row.static_mean_head_m;
+    const pipe = Array.from({length:81}, (_, index) => {
+      const q = left + (right - left) * index / 80;
+      return [q, base + system.resistance * q * q];
+    });
+    const heights = [...system.curve, ...pipe].map(point => point[1]);
+    const hq = operatingPlot("hq-plot", [left - 1, right + 1],
+      [Math.min(...heights, head) - 5, Math.max(...heights, head) + 5], "|Q| (m³/s)", "H (m)", 1);
+    hq.path(system.curve, "#72e3cb");
+    hq.path(pipe, "#b69cf9");
+    hq.point(magnitude, row.running_head_m, "#72e3cb", true);
+    hq.point(magnitude, head, "#ffc382");
+    guide.textContent = `Verde · bomba a 13° y 300 rpm. Violeta · conducción al salto medio. Naranja · muestra. Intersección a ${format(row.running_head_m, 3)} m, con pérdidas de ${format(row.loss_head_m, 3)} m.`;
+    method.textContent = "Ensayo ilustrativo a 300 rpm. La curva de presión de Liu determina el caudal al salto medio. La coincidencia inicial es consecuencia del cálculo. El corte a 16° solo informa eficiencia relativa.";
+    return;
+  }
+  method.textContent = "Caudal ilustrativo por potencia o consigna. La unidad de 2,32 m y 300 rpm se compara con otro rodete. En Despacho podés ensayar una conducción hipotética.";
+  guide.textContent = "Isopotencia a rendimiento constante y salto prescrito. Sin curva propia de la máquina.";
+  const hq = operatingPlot("hq-plot", [0, Math.max(magnitude * 2, 5)], [0, head * 2.1], "|Q| (m³/s)", "H (m)");
+  if (magnitude > 0) {
+    const isoPower = Array.from({ length: 41 }, (_, index) => {
+      const discharge = magnitude * (0.5 + 1.5 * index / 40);
+      return [discharge, head * magnitude / discharge];
+    });
+    hq.path(isoPower, "#72e3cb");
+    hq.dashed([[0, head], [Math.max(magnitude * 2, 5), head]], "#a7bbc9");
+  }
+  hq.point(magnitude, head, "#ffc382");
 }
 
 function drawOperation() {
@@ -158,16 +195,7 @@ function drawOperation() {
       : "Compensación síncrona sin flujo hidráulico.");
   }
 
-  const hq = operatingPlot("hq-plot", [0, Math.max(magnitude * 2, 5)], [0, head * 2.1], "|Q| (m³/s)", "H (m)");
-  if (magnitude > 0) {
-    const isoPower = Array.from({ length: 41 }, (_, index) => {
-      const discharge = magnitude * (0.5 + 1.5 * index / 40);
-      return [discharge, head * magnitude / discharge];
-    });
-    hq.path(isoPower, "#72e3cb");
-    hq.dashed([[0, head], [Math.max(magnitude * 2, 5), head]], "#a7bbc9");
-  }
-  hq.point(magnitude, head, "#ffc382");
+  drawHydraulics(magnitude, head, operatingResult);
   describeOperatingPoint("hq", `Caudal firmado ${format(flow, 2)} m³/s · salto ${format(head, 1)} m · eje ${format(operation.shaft_mw[sample], 2)} MW · velocidad ${format(series.speed[sample], 4)} pu.`);
 
 

@@ -123,8 +123,12 @@ function unitGeometry() {
     ring(y + 0.14, 0.05, 0.15, 0.28, copper);
   }
   for (let i = 0; i < 3; i++) {
-    cuboid(1.35 + i * 0.24, 1.78, -0.09, 0.13, 0.23, 0.18, copper);
-    cuboid(1.24, 1.67 + i * 0.035, -0.09, 0.22 + i * 0.24, 0.035, 0.12, steel);
+    // Phase leads leave separate stator slots. Each passes below the previous terminal.
+    const x = 1.48 + i * 0.26;
+    const y = 1.60 - i * 0.12;
+    cuboid(1.24, y, -0.09, x - 1.24 + 0.13, 0.06, 0.18, steel);
+    cuboid(x, y + 0.06, -0.09, 0.13, 1.78 - y - 0.06, 0.18, casing);
+    cuboid(x, 1.78, -0.09, 0.13, 0.23, 0.18, copper);
   }
   cuboid(1.88, 0.23, -0.26, 0.88, 0.78, 0.54, steel);
   cuboid(1.88, -0.64, -0.26, 0.88, 0.73, 0.54, casing);
@@ -279,6 +283,8 @@ function drawUnit() {
         : ["Generador", "Eje", "Francis"];
   names.forEach((label, i) => c.fillText(label, 10, 21 + 17 * i));
   if (!targetHeight && width > 470 && Math.abs(cameraYaw) < 0.5 && cameraZoom <= 1) {
+    const [tx, ty] = project([1.8, 2.16, 0]);
+    if (ty > 14) c.fillText("U   V   W", tx - 21, ty);
     for (const [name, h] of [
       ["AVR", 0.54],
       ["Excitador", -0.32],

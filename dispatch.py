@@ -3,8 +3,8 @@ from dataclasses import replace
 from math import sqrt
 import re
 
-from pump_system import circuit, intersection
-from model import Parameters, TARGET_MW, number, shaft_mw, simulate
+from pump_system import circuit, head_loss, intersection, penstock_check
+from model import Parameters, TARGET_MW, WATER_SPECIFIC_WEIGHT, number, shaft_mw, simulate
 
 STEP_SECONDS = 900
 INTERVALS = 96
@@ -46,12 +46,15 @@ def generation_ramps(changes, reference, rate):
     """Interpolate generation knots. Anchor starts and stops at zero."""
     knots = {}
     previous_mode = "idle"
+    last_pump_end = None
     for index, (mode, magnitude) in changes.items():
         if "pumping" in (previous_mode, mode) and "generation" in (previous_mode, mode):
             raise ValueError("Intercala una parada entre bombeo y generación.")
+        if previous_mode == "pumping" and mode == "idle":
+            last_pump_end = index
         if mode == "generation":
             if previous_mode == "idle" and index:
-                if changes.get(index - 1, (None,))[0] == "pumping":
+                if last_pump_end == index - 1:
                     raise ValueError("Reserva un intervalo detenido antes del arranque.")
                 knots[index - 1] = 0
             knots[index] = reference if magnitude is None else magnitude
@@ -106,6 +109,7 @@ def evaluate_schedule(spec):
         return params.head_m + (volume - upper_initial) * VOLUME_SLOPE
 
     system = circuit(spec["pump_system"]) if "pump_system" in spec else None
+    generation_k = system["resistance"] if system and system["generation_losses"] else 0.
     reference_flow = {
         mode: (TARGET_MW[mode] + params.mechanical_loss_mw) / abs(shaft_mw(sign, params))
         for mode, sign in (("generation", 1), ("pumping", -1))
@@ -139,7 +143,7 @@ def evaluate_schedule(spec):
                 raise ValueError("Quitá el caudal de las líneas de bombeo para resolver la intersección.")
             space = upper_max - upper
             flow = -intersection(system, head(upper), VOLUME_SLOPE, space, STEP_SECONDS) if space > 0 else 0.
-            loss_head = system["resistance"] * flow ** 2
+            loss_head = head_loss(system["resistance"], flow)
             last_head = head(upper + min(space, -flow * STEP_SECONDS)) + loss_head
             power = shaft_mw(flow, replace(params, head_m=last_head)) - params.mechanical_loss_mw
             if abs(power) > params.base_mva:
@@ -174,23 +178,40 @@ def evaluate_schedule(spec):
             fraction = service_fraction(start_flow, end_flow, moved)
             flow = moved / (STEP_SECONDS * fraction) if fraction else 0
         static_head = head((upper + next_upper) / 2)
-        mean_head = static_head + loss_head
+        stop_flow = start_flow + fraction * (end_flow - start_flow)
+        pipe_k = generation_k if mode == "generation" and fraction else 0.
+        if pipe_k:
+            # For a linear ramp dHnet/dt = -q(S + 2K dq/dt), so extrema are at the ends.
+            if min(head(upper) - pipe_k * start_flow ** 2,
+                   head(next_upper) - pipe_k * stop_flow ** 2) <= 0:
+                raise ValueError(f"Intervalo {index}. Salto neto no positivo en generación. "
+                                 "Reducí el caudal o revisá la conducción.")
+            # Volume-weighted loss integrates K q³ exactly up to a reservoir cutoff.
+            loss_head = (head_loss(pipe_k, start_flow) + head_loss(pipe_k, stop_flow)) / 2
+        mean_head = static_head - loss_head if pipe_k else static_head + loss_head
+        friction_mwh = WATER_SPECIFIC_WEIGHT * abs(moved) * loss_head / 3.6e9
         active_mw = (
             shaft_mw(flow, replace(params, head_m=mean_head)) - params.mechanical_loss_mw
         ) if flow else 0.0
-        if index in ramps and fraction and active_mw <= 0:
-            raise ValueError("La rampa de generación no cubre las pérdidas medias.")
-        stop_flow = start_flow + fraction * (end_flow - start_flow)
+        if (index in ramps or pipe_k) and fraction and active_mw <= 0:
+            raise ValueError("La generación no cubre las pérdidas medias del intervalo.")
         trace = []
+        heads = []
         for t in (0, fraction / 2, fraction):
             q = start_flow + t * (end_flow - start_flow) if fraction else 0
             v = upper - STEP_SECONDS * t * (start_flow + q) / 2
-            power = shaft_mw(q, replace(params, head_m=head(v) + loss_head)) - params.mechanical_loss_mw if fraction else 0
+            net_head = head(v) - pipe_k * q ** 2 if pipe_k else head(v) + loss_head
+            power = shaft_mw(q, replace(params, head_m=net_head)) - params.mechanical_loss_mw if fraction else 0
             trace.append([index / 4 + t / 4, q, power])
+            if fraction and (pipe_k or coupled):
+                heads.append([index / 4 + t / 4, net_head])
         if fraction < 1 - 1e-9:
             trace.extend([[trace[-1][0], 0, 0], [(index + 1) / 4, 0, 0]])
         rows.append({
             "trajectory": trace,
+            "head_trajectory": heads,
+            "generation_k": pipe_k,
+            "friction_mwh": friction_mwh,
             "last_running_flow_m3s": stop_flow if fraction else 0,
             "start_flow_m3s": start_flow if fraction else 0,
             "end_flow_m3s": end_flow if fraction >= 1 - 1e-9 else 0,
@@ -217,11 +238,13 @@ def evaluate_schedule(spec):
     return {
         "rows": rows,
         "pump_system": system,
+        "penstock_check": penstock_check() if system else None,
         "hydraulics": {"slope": VOLUME_SLOPE,
                        "generation": turbine_mw, "pumping": pump_mw,
                        "loss_mw": params.mechanical_loss_mw},
         "final": {"hour": 24, "upper_m3": upper, "lower_m3": total - upper, "head_m": head(upper)},
         "summary": {
+            "friction_mwh": sum(row["friction_mwh"] for row in rows),
             "generation_mwh": sum(max(0, row["average_mw"]) for row in rows) / 4,
             "pumping_mwh": -sum(min(0, row["average_mw"]) for row in rows) / 4,
             "limited_intervals": sum(row["limited"] for row in rows),
@@ -265,8 +288,12 @@ def simulate_interval(spec):
         if not q:
             raise ValueError("Elegí un segundo con caudal en servicio.")
         static = row["head_m"] - VOLUME_SLOPE * second * (start + q) / 2
-        point = dict(row, running_flow_m3s=q, running_head_m=static + row["loss_head_m"])
+        loss = head_loss(row["generation_k"], q) if row["generation_k"] else row["loss_head_m"]
+        net_head = static - loss if row["generation_k"] else static + loss
+        point = dict(row, running_flow_m3s=q, running_head_m=net_head, loss_head_m=loss)
     result = simulate(simulation, dispatch_point=point)
+    if row["generation_k"]:
+        result["operation"]["generation_loss_m"] = point["loss_head_m"]
     if row["pump_intersection"]:
         result["operation"]["pump_system"] = day["pump_system"]
     if "second" in spec:

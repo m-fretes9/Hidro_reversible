@@ -43,6 +43,14 @@ El valor de bombeo deja margen para potencia reactiva en la unidad de 125 MVA. L
 - [Modelo Python](model.py)
 - [Interfaz HTML, CSS y JavaScript](web/)
 
+## Comparar las pérdidas de carga
+
+En **Despacho**, elegí **Rampas de generación** y activá la intersección bomba–conducción con los valores del ejemplo. Evaluá primero con la tubería solo en bombeo y después con **Usar la misma tubería al generar**. El programa entrega 291,17 y 257,25 MWh eléctricos respectivamente. La diferencia de 33,92 MWh resulta de la fricción de la conducción hipotética durante el turbinado. En ambos casos se consumen 233,27 MWh y los volúmenes finales coinciden.
+
+Elegí las 18:00 y el segundo 150 para ver 27,75 m³/s y 260,84 m en las curvas y la vista 3D. Si omitís el segundo se muestra un punto equivalente que conserva la energía del intervalo. El desplegable de comprobación usa datos de otra central y deja intactos los parámetros del programa.
+
+En el perfil de rampas, si el bombeo termina a las 02:00, el primer punto de generación puede fijarse a partir de las 02:30. Así quedan 15 minutos de parada antes de que comience la rampa de arranque.
+
 ## Prueba opcional del despacho en el navegador
 
 Con el servidor local activo en el puerto 3000, ejecutá en otra terminal del entorno virtual los siguientes comandos. Playwright se usa solo en desarrollo.

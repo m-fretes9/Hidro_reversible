@@ -114,6 +114,26 @@ function drawHydraulics(magnitude, head, data) {
   const system = data.operation.pump_system;
   const guide = document.getElementById("hq-guide");
   const method = document.getElementById("pump-method");
+  if (data.dispatch_interval?.generation_k) {
+    const k = data.dispatch_interval.generation_k;
+    const loss = data.operation.generation_loss_m;
+    const base = head + loss;
+    const maxFlow = Math.sqrt(base / k);
+    const pipe = Array.from({length:101}, (_, i) => {
+      const q = maxFlow * i / 100;
+      return [q, base - k * q ** 2];
+    });
+    const hq = operatingPlot("hq-plot", [0, maxFlow * 1.03], [0, base * 1.12], "|Q| (m³/s)", "H (m)", 1);
+    hq.dashed([[0, base], [maxFlow, base]], "#a7bbc9");
+    hq.path(pipe, "#70bcff");
+    hq.point(magnitude, head, "#ffc382");
+    const equivalent = data.dispatch_second === undefined;
+    guide.textContent = `Azul · salto disponible en la conducción. Gris · salto estático. Naranja · ${equivalent ? "media en servicio" : "muestra instantánea"}. Pérdidas de ${format(loss, 3)} m.`;
+    if (equivalent && Math.abs(loss - k * magnitude ** 2) > 1e-6) {
+      guide.textContent += " En una rampa, la pérdida media por volumen supera la pérdida al caudal medio. Elegí un segundo para ver el punto instantáneo.";
+    }
+    return;
+  }
   if (system) {
     const row = data.dispatch_interval;
     const left = system.curve[0][0], right = system.curve.at(-1)[0];

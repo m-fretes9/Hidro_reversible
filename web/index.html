@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Hidráulica reversible · Simulador</title>
-  <link rel="stylesheet" href="style.css?v=11">
-  <script defer src="operation.js?v=11"></script>
-  <script defer src="app.js?v=11"></script>
-  <script defer src="dispatch.js?v=11"></script>
-  <script defer src="timeline.js?v=11"></script>
-  <script defer src="unit.js?v=11"></script>
-  <script defer src="workspace.js?v=11"></script>
-  <script defer src="expand.js?v=11"></script>
+  <link rel="stylesheet" href="style.css?v=12">
+  <script defer src="operation.js?v=12"></script>
+  <script defer src="app.js?v=12"></script>
+  <script defer src="dispatch.js?v=12"></script>
+  <script defer src="timeline.js?v=12"></script>
+  <script defer src="unit.js?v=12"></script>
+  <script defer src="workspace.js?v=12"></script>
+  <script defer src="expand.js?v=12"></script>
 </head>
 <body>
   <header class="site-header">
@@ -239,7 +239,7 @@
         </section>
         <section class="panel response" data-show="diagram" aria-labelledby="unit-title">
           <h2 id="unit-title">Unidad y sistema de excitación</h2>
-          <img class="unit-diagram" src="unit-diagram.svg?v=11" alt="Circuito hidráulico azul, eje y circuito eléctrico negro. Los bornes realimentan el AVR y el excitador alimenta el campo.">
+          <img class="unit-diagram" src="unit-diagram.svg?v=12" alt="Circuito hidráulico azul, eje y circuito eléctrico negro. Los bornes realimentan el AVR y el excitador alimenta el campo.">
           <p>Válvula y distribuidor representados de forma esquemática. El modelo usa un eje rígido. En Despacho podés calcular el caudal de bombeo con una conducción ilustrativa.</p>
           <p id="unit-flow" class="unit-flow"></p>
         </section>
@@ -288,10 +288,11 @@
             </div>
             <p>Capacidad ilustrativa de cada embalse: 800 000 m³. Se usa el salto y los rendimientos del formulario de la bomba-turbina.</p>
             <fieldset id="pump-methods">
-              <legend>Bombeo a 300 rpm</legend>
+              <legend>Conducción de la unidad · 300 rpm</legend>
               <label><input id="solve-pump" type="checkbox"> Calcular por intersección bomba–conducción</label>
               <div id="pipe-data" hidden>
                 <p>Ensayo ilustrativo de bombeo · curva de Liu a 13° escalada a 2,32 m. El salto inicial se toma como estático. Dejá las líneas de bombeo sin consigna.</p>
+                <label><input id="generation-losses" type="checkbox" disabled> Usar la misma tubería al generar y restar pérdidas del salto</label>
                 <div class="pipe-grid">
                   <label>Longitud (m)<input type="number" id="pipe-length" min="1" max="50000" step="any" value="7500" required disabled></label>
                   <label>Diámetro interior (m)<input type="number" id="pipe-diameter" min="0.5" max="12" step="any" value="3" required disabled></label>
@@ -304,6 +305,12 @@
           </details>
           <p id="dispatch-status" role="status"></p>
           <div id="dispatch-result" hidden>
+            <details id="pipe-check" hidden>
+              <summary>Comprobación de pérdidas en otra instalación</summary>
+              <p>Se ajustó la ley cuadrática a siete ensayos de <a href="https://doi.org/10.1088/1755-1315/1037/1/012043" target="_blank" rel="noopener">Zhou et al. (2022), tabla 4</a>. Los tres restantes permiten comprobar el ajuste. La unidad simulada conserva los parámetros del formulario.</p>
+              <p id="pipe-fit"></p>
+              <ul id="pipe-errors"></ul>
+            </details>
             <button id="dispatch-export" type="button" class="secondary">Descargar CSV del despacho</button>
             <form id="dispatch-inspect">
               <label for="dispatch-interval">Intervalo en servicio</label>
@@ -321,7 +328,7 @@
               <section class="signal"><h3>Potencia neta</h3><div class="plot"><canvas id="dispatch-power" role="img" aria-label="Potencia activa de generación y consumo en MW"></canvas></div><p>Verde · trayectoria. Gris · media de 15 min.</p></section>
               <section class="signal"><h3>Caudal pedido y efectivo</h3><div class="plot"><canvas id="dispatch-flow" role="img" aria-label="Caudal pedido y efectivo en metros cúbicos por segundo"></canvas></div><p>Naranja · consigna o referencia media. Gris · media efectiva. Verde · trayectoria.</p></section>
               <section class="signal"><h3>Volúmenes de embalse</h3><div class="plot"><canvas id="dispatch-volume" role="img" aria-label="Volúmenes de los dos embalses en miles de metros cúbicos"></canvas></div><p>Verde: superior. Naranja: inferior.</p></section>
-              <section class="signal"><h3>Salto hidráulico</h3><div class="plot"><canvas id="dispatch-head" role="img" aria-label="Salto en metros"></canvas></div><p id="head-legend" hidden>Verde · salto estático. Naranja · altura media de bombeo con pérdidas.</p></section>
+              <section class="signal"><h3>Salto hidráulico</h3><div class="plot"><canvas id="dispatch-head" role="img" aria-label="Salto en metros"></canvas></div><p id="head-legend" hidden>Verde · salto estático. Naranja · altura de bombeo. Azul · salto neto al generar.</p></section>
             </div>
             <details>
               <summary>Modos e intervalos</summary>

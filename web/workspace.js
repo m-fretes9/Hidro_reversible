@@ -171,9 +171,12 @@ function showInterval() {
   }
   source = "day";
   const summary = byId("system-summary");
-  summary.hidden = !row.pump_intersection;
+  summary.hidden = !row.pump_intersection && !row.generation_k;
   summary.textContent = row.pump_intersection
     ? `Bomba a 13° · ${format(row.static_mean_head_m)} m de salto estático + ${format(row.loss_head_m)} m de pérdidas = ${format(row.running_head_m)} m. Referencia ${format(row.requested_flow_m3s)} m³/s · calculado ${format(row.running_flow_m3s)} m³/s.` : "";
+  if (row.generation_k) {
+    summary.textContent = `Promedio por volumen · ${format(row.static_mean_head_m, 3)} m de salto estático − ${format(row.loss_head_m, 3)} m de pérdidas = ${format(row.running_head_m, 3)} m netos. Fricción · ${format(row.friction_mwh, 3)} MWh hidráulicos.`;
+  }
   byId("state").textContent =
     `${intervalTime(row.hour)} · ${scheduledModes[row.mode]} · ${format(row.average_mw)} MW · ${format(row.average_flow_m3s)} m³/s`;
 }
@@ -221,7 +224,8 @@ function refreshState() {
     flow = running ? daily.start_flow_m3s + ((daily.last_running_flow_m3s - daily.start_flow_m3s) * t) / f : 0;
     rpm = running ? (daily.mode === "pumping" ? -300 : 300) : 0;
     const volume = (time * (daily.start_flow_m3s + flow)) / 2;
-    const head = daily.head_m - volume * day.hydraulics.slope + daily.loss_head_m;
+    const staticHead = daily.head_m - volume * day.hydraulics.slope;
+    const head = daily.generation_k ? staticHead - daily.generation_k * flow ** 2 : staticHead + daily.loss_head_m;
     byId("inspect-sample").disabled = !running || !flow;
     power = running ? day.hydraulics[daily.mode] * flow * head - day.hydraulics.loss_mw : 0;
     requested = daily.requested_flow_m3s;

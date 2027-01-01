@@ -29,6 +29,7 @@ function scheduleInputs() {
       diameter_m: document.getElementById("pipe-diameter").valueAsNumber,
       length_m: document.getElementById("pipe-length").valueAsNumber,
       darcy: document.getElementById("pipe-friction").valueAsNumber,
+      generation_losses: document.getElementById("generation-losses").checked,
     };
   }
   return payload;
@@ -69,15 +70,24 @@ function drawDay() {
   if (day.pump_system) {
     // Separate strokes so a shutdown never connects two service points.
     for (const row of rows) {
-      if (!row.pump_intersection) continue;
-      heads.push({points: [
-        [row.hour, row.running_head_m],
-        [row.hour + row.running_fraction / 4, row.running_head_m],
-      ], color:"#ffc382"});
+      if (row.head_trajectory.length) {
+        heads.push({points:row.head_trajectory, color:row.pump_intersection ? "#ffc382" : "#70bcff"});
+      }
     }
   }
   document.getElementById("head-legend").hidden = !day.pump_system;
   plotDay("dispatch-head", heads, "m", 1);
+}
+
+function showPipeCheck(check) {
+  byId("pipe-check").hidden = !check;
+  if (!check) return;
+  byId("pipe-fit").textContent = `Pérdida = K · caudal², con K = ${format(check.resistance * 1e7, 4)} × 10⁻⁷ s²/m⁵ en esa instalación.`;
+  byId("pipe-errors").replaceChildren(...check.checks.map(row => {
+    const item = document.createElement("li");
+    item.textContent = `Ensayo ${row.run} · ${format(row.flow)} m³/s · Medición ${format(row.observed)} m · Cálculo ${format(row.predicted, 3)} m · Error ${format(row.error_pct)} %`;
+    return item;
+  }));
 }
 
 function intervalTime(hour) {
@@ -139,9 +149,10 @@ dispatchForm.addEventListener("submit", async (event) => {
     dispatchResult.hidden = false;
     drawDay();
     showIntervals(data.rows);
+    showPipeCheck(data.penstock_check);
     if (pageName === "day") showInterval();
     const pumpWarning = data.pump_system
-      ? " Ensayo ilustrativo de Liu con conducción hipotética. El caudal de referencia es comparativo."
+      ? ` Fricción en la conducción · ${format(summary.friction_mwh, 3)} MWh hidráulicos. Ensayo ilustrativo de Liu. El caudal de bombeo de referencia es comparativo.`
       : summary.illustrative_pump_intervals ? " El caudal prescrito de bombeo es ilustrativo y requiere validación." : "";
     dispatchStatus.textContent = `Generación: ${format(summary.generation_mwh, 1)} MWh · Consumo: ${format(summary.pumping_mwh, 1)} MWh · Intervalos limitados por embalse: ${summary.limited_intervals} · Volúmenes finales: ${format(final.upper_m3, 0)} y ${format(final.lower_m3, 0)} m³ · Intervalos limitados por potencia activa: ${summary.unit_limited_intervals}.${pumpWarning}`;
   } catch (error) {
@@ -209,7 +220,7 @@ document.getElementById("dispatch-export").addEventListener("click", () => {
   if (!day) return;
   const columns = ["hour", "mode", "requested_flow_m3s", "running_flow_m3s",
     "start_flow_m3s", "end_flow_m3s", "last_running_flow_m3s", "average_flow_m3s", "running_fraction", "average_mw", "upper_m3", "lower_m3", "head_m",
-    "running_head_m", "static_mean_head_m", "loss_head_m", "pump_intersection", "limited", "unit_limited", "illustrative_pump_setpoint"];
+    "running_head_m", "static_mean_head_m", "loss_head_m", "pump_intersection", "limited", "unit_limited", "illustrative_pump_setpoint", "generation_k", "friction_mwh"];
   const csv = [columns.join(","), ...day.rows.map((row) => columns.map((key) => row[key]).join(","))];
   const url = URL.createObjectURL(new Blob([csv.join("\n")], { type: "text/csv" }));
   const link = document.createElement("a");

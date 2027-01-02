@@ -32,7 +32,7 @@ class Parameters:
 
 
 TARGET_MW = {"generation": 100.0, "pumping": -120.0, "condenser": -1.0}
-EVENT_BOUNDS = {"flow": (-25, 25, 10), "voltage": (-10, 10, -3), "frequency": (-1, 1, -0.15)}
+EVENT_BOUNDS = {"flow_m3s": (.001, 300, None), "flow": (-25, 25, 10), "voltage": (-10, 10, -3), "frequency": (-1, 1, -0.15)}
 WATER_SPECIFIC_WEIGHT = 1000.0 * 9.80665
 
 
@@ -95,7 +95,9 @@ def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05, dispatch_point=None):
         timeline = [{"time": event_time, "event": spec.get("event", "voltage")}]
         if "step" in spec:
             timeline[0]["step"] = spec["step"]
-    events = parse_timeline(timeline, mode, duration)
+    tau = number(spec, "flow_tau_s", 0, 0, 30)
+    if tau and (tau < .05 or mode != "generation"):
+        raise ValueError("El retardo del caudal solo admite de 0,05 a 30 s en generación, o cero para desactivarlo.")
     rotation = train_inertia(spec, number(spec, "inertia", 3.5, 1.0, 12.0), Parameters.base_mva, number)
     p = Parameters(
         inertia_s=rotation["effective_h_s"],
@@ -108,6 +110,7 @@ def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05, dispatch_point=None):
         turbine_efficiency=number(spec, "turbine_efficiency", 0.90, 0.50, 1.0),
         pump_efficiency=number(spec, "pump_efficiency", 0.88, 0.50, 1.0),
     )
+    events = parse_timeline(timeline, mode, duration, p)
     prescribed_flow = dispatch_point["running_flow_m3s"] if dispatch_point is not None else None
     if dispatch_point is None and "flow_m3s" in spec:
         magnitude = number(spec, "flow_m3s", None, 0.001, 300)
@@ -120,7 +123,7 @@ def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05, dispatch_point=None):
     delta, bias, flow, error = operating_point(mode, p, flow=prescribed_flow)
     initial = np.array([delta, 1.0, bias])
     series, event_results, angle_limit = integrate_timeline(
-        p, initial, flow, events, duration, rtol, atol, max_step
+        p, initial, flow, events, duration, rtol, atol, max_step, tau
     )
     apparent = np.hypot(series["active"], series["reactive"])
     shaft_w = WATER_SPECIFIC_WEIGHT * p.head_m * series["flow"] * np.where(
@@ -141,6 +144,7 @@ def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05, dispatch_point=None):
             "initial_residual_pu": error,
             "angle_limit_reached": angle_limit,
         },
+        "flow_tau_s": tau,
         "event_time": event_results[0]["time"] if event_results else None,
         "events": event_results,
         "settling": event_results[-1]["settling"] if event_results else None,
@@ -149,7 +153,7 @@ def simulate(spec, *, rtol=1e-6, atol=1e-8, max_step=0.05, dispatch_point=None):
     }
 
 
-def parse_timeline(timeline, mode, duration):
+def parse_timeline(timeline, mode, duration, p):
     if not isinstance(timeline, list) or len(timeline) > 32:
         raise ValueError("La línea de tiempo admite hasta 32 perturbaciones.")
     events = {}
@@ -165,14 +169,20 @@ def parse_timeline(timeline, mode, duration):
         low, high, default = EVENT_BOUNDS[variable]
         value = number(entry, "step", default, low, high)
         changes = events.setdefault(at, {})
-        if variable in changes:
+        if variable == "flow_m3s":
+            if mode != "generation":
+                raise ValueError("La consigna en m³/s por evento solo está disponible en generación.")
+            if not 0 < shaft_mw(value, p) - p.mechanical_loss_mw <= p.base_mva:
+                raise ValueError("La consigna debe cubrir las pérdidas sin superar 125 MW.")
+        if variable in changes or (variable in ("flow", "flow_m3s") and
+                                   ("flow" in changes or "flow_m3s" in changes)):
             raise ValueError("Solo se admite un cambio por variable e instante.")
         changes[variable] = value
     return [(at, changes) for at, changes in sorted(events.items()) if at <= duration]
 
 
-def integrate_timeline(p, initial, initial_flow, events, duration, rtol, atol, max_step):
-    def measurements(time, states, voltage, flow, grid_speed):
+def integrate_timeline(p, initial, initial_flow, events, duration, rtol, atol, max_step, tau):
+    def measurements(time, states, voltage, flow, grid_speed, target):
         angle, speed, excitation = states
         power, terminal, current = ports(angle, excitation, voltage, p)
         return {
@@ -180,7 +190,8 @@ def integrate_timeline(p, initial, initial_flow, events, duration, rtol, atol, m
             "speed": speed, "excitation": excitation, "terminal": terminal,
             "grid_voltage": np.full(time.size, voltage),
             "grid_frequency": np.full(time.size, grid_speed * p.frequency_hz),
-            "angle": np.degrees(angle), "flow": np.full(time.size, flow), "current": current,
+            "angle": np.degrees(angle), "flow": np.broadcast_to(flow, time.shape),
+            "requested_flow": np.full(time.size, target), "current": current,
         }
 
     def synchronism_limit(_time, state):
@@ -188,8 +199,8 @@ def integrate_timeline(p, initial, initial_flow, events, duration, rtol, atol, m
 
     synchronism_limit.terminal = True
     first_time = events[0][0] if events else duration
-    before = np.linspace(0, first_time, max(2, round(first_time * 25)), endpoint=not events)
-    blocks = [measurements(before, np.repeat(initial[:, None], before.size, axis=1), 1, initial_flow, 1)]
+    before = np.linspace(0, first_time, max(2, round(first_time * 25)) + int(not events), endpoint=not events)
+    blocks = [measurements(before, np.repeat(initial[:, None], before.size, axis=1), 1, initial_flow, 1, initial_flow)]
     state = initial
     offsets, event_results = {}, []
     angle_limit = False
@@ -197,13 +208,24 @@ def integrate_timeline(p, initial, initial_flow, events, duration, rtol, atol, m
     for index, (start, changes) in enumerate(events):
         end = events[index + 1][0] if index + 1 < len(events) else duration
         previous = blocks[-1]
+        if "flow_m3s" in changes:
+            offsets.pop("flow", None)
+        if "flow" in changes:
+            offsets.pop("flow_m3s", None)
         offsets.update(changes)
         voltage = 1 + offsets.get("voltage", 0) / 100
         grid_speed = 1 + offsets.get("frequency", 0) / p.frequency_hz
-        flow = initial_flow * (1 + offsets.get("flow", 0) / 100)
-        shaft = shaft_mw(flow, p) / p.base_mva
+        target = offsets.get("flow_m3s", initial_flow * (1 + offsets.get("flow", 0) / 100))
+        incoming = previous["flow"][-1]
 
-        def dynamics(_time, x):
+        def flow_at(t):
+            if not tau:
+                return target
+            # Exact first-order response, including an interrupted change of target.
+            return target + (incoming - target) * np.exp(-(t - start) / tau)
+
+        def dynamics(t, x):
+            shaft = shaft_mw(flow_at(t), p) / p.base_mva
             angle, speed, excitation = x
             power, terminal, _ = ports(angle, excitation, voltage, p)
             hydraulic_torque = shaft / speed
@@ -229,12 +251,12 @@ def integrate_timeline(p, initial, initial_flow, events, duration, rtol, atol, m
         else:
             time, states = np.array([start]), state[:, None]
 
-        block = measurements(time, states, voltage, flow, grid_speed)
+        block = measurements(time, states, voltage, flow_at(time), grid_speed, target)
         state = states[:, -1]
         reference, observed, metrics = None, None, None
         if not angle_limit:
             def mismatch(pair):
-                return dynamics(start, (pair[0], grid_speed, pair[1]))[1:]
+                return dynamics(np.inf, (pair[0], grid_speed, pair[1]))[1:]
 
             eq = root(mismatch, state[[0, 2]])
             eq_angle, eq_excitation = eq.x
@@ -242,7 +264,7 @@ def integrate_timeline(p, initial, initial_flow, events, duration, rtol, atol, m
                 power, terminal, _ = ports(eq_angle, eq_excitation, voltage, p)
                 reference = {"active": float(power.real * p.base_mva), "reactive": float(power.imag * p.base_mva),
                              "speed": grid_speed, "terminal": float(terminal),
-                             "flow": flow, "excitation": float(eq_excitation)}
+                             "flow": target, "excitation": float(eq_excitation)}
                 joined = {key: np.append(previous[key][-1], block[key]) for key in block}
                 joined["time"][0] = np.nextafter(start, -np.inf)
                 metrics = settling_metrics(joined, reference, start)

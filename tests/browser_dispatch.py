@@ -1,5 +1,7 @@
 """Optional browser regression. Run with a local server and Playwright installed."""
 from argparse import ArgumentParser
+from csv import DictReader
+from math import exp, isclose
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -79,6 +81,72 @@ def inspect(page, url):
     assert not errors, errors
 
 
+def inspect_blocks(page, url):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url)
+    find = page.locator
+    expect(find("#status")).to_have_text("Simulación completada.")
+    find("[data-page=blocks]").click()
+    flow = find("#discharge")
+    flow.fill("18")
+    find("#flow-tau").fill("2")
+    run = find("#timeline-run")
+    status = find("#timeline-status")
+    run.click()
+    expect(status).to_contain_text("10 s")
+    expect(find("#mode")).to_be_disabled()
+    flow.fill("22")
+    run.click()
+    expect(status).to_contain_text("20 s")
+    expect(find("#initial_active")).to_have_text("46,7")
+    assert find("#timeline-events").input_value().splitlines()[1] == "10 consigna 22"
+    expect(find("#block-reading")).to_contain_text("21,973")
+    with page.expect_download() as download:
+        find("#download").click()
+    with download.value.path().open(encoding="utf-8") as stream:
+        rows = list(DictReader(stream))
+    index = next(i for i, row in enumerate(rows) if float(row["tiempo_s"]) == 12)
+    assert float(rows[0]["caudal_m3_s"]) == 18
+    assert float(rows[index]["caudal_solicitado_m3_s"]) == 22
+    assert isclose(float(rows[index]["caudal_m3_s"]), 22 - 4 / exp(1))
+    find("#block-sample").evaluate("(el,i) => { el.value=i; el.dispatchEvent(new Event('input')); }", index)
+    expect(find("#block-reading")).to_contain_text("20,528")
+    expand = find("#block-flow .expand-chart")
+    expand.press("Enter")
+    expect(find("#chart-dialog")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(expand).to_be_focused()
+    find("[data-page=curves]").click()
+    expect(find("#hq-reading")).to_contain_text("20,53")
+    find("[data-page=machine]").click()
+    expect(find("#machine-readout")).to_contain_text("Pedido 22 · efectivo 20,53")
+    flow.fill("65")
+    advance = find("#advance-3d")
+    advance.click()
+    expect(status).to_contain_text("125 MW")
+    expect(advance).to_contain_text("desde 20 s")
+    flow.fill("23")
+    advance.click()
+    expect(status).to_contain_text("30 s")
+    assert "20 consigna 23" in find("#timeline-events").input_value()
+    flow.fill("24")
+    find("[data-page=day]").click()
+    find("#dispatch-interval").select_option("7")
+    find("#dispatch-inspect button").click()
+    expect(find("#pump-pressure-reading")).to_contain_text("-10,8 %")
+    find("[data-page=blocks]").click()
+    expect(flow).to_have_value("24")
+    expect(find("#mode")).to_have_value("generation")
+    expect(find("#block-reading")).to_contain_text("30 s · pedido 23")
+    assert find("#block-flow-plot").evaluate("el => el.clientWidth > 240")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    find("#timeline-reset").click()
+    expect(flow).to_have_value("18")
+    expect(find("#mode")).to_be_enabled()
+    assert not errors, errors
+
+
 if __name__ == "__main__":
     parser = ArgumentParser()
     parser.add_argument("--port", type=int, default=3000)
@@ -89,6 +157,7 @@ if __name__ == "__main__":
         for width, height in ((1280, 900), (375, 800)):
             page = browser.new_page(viewport={"width": width, "height": height})
             inspect(page, f"http://127.0.0.1:{args.port}")
+            inspect_blocks(page, f"http://127.0.0.1:{args.port}")
             page.close()
-            print(f"Despacho verificado en {width} × {height}")
+            print(f"Despacho y bloques verificados en {width} × {height}")
         browser.close()

@@ -55,6 +55,7 @@ function chooseCurve(name) {
 }
 
 function showPage(name) {
+  if (blockRun && (pageName === "blocks" || isBlockMachine())) blockRun.pending = discharge.value;
   pageName = name;
   document
     .querySelectorAll("[data-show]")
@@ -71,9 +72,11 @@ function showPage(name) {
     else if (day && !dispatchResult.hidden) showInterval();
   }
   if (name === "moves" && moves) source = "moves";
+  if (name === "blocks") restoreBlocks();
   if (["run", "blocks", "curves"].includes(name) && result) {
     source = result.dispatch_interval ? "interval" : "scenario";
   }
+  if (isBlockMachine()) restoreBlocks();
   if (name === "curves") chooseCurve(curveName);
   if (name === "moves")
     byId("inertia-reading").textContent = moves
@@ -103,10 +106,18 @@ function flowSettings() {
   const row = source === "day" ? day?.rows[inspectInterval.value] : result?.dispatch_interval;
   const solved = pageName === "machine" && ["interval", "day"].includes(source) &&
     row?.pump_intersection && mode.value === "pumping";
+  const continuing = !!blockRun && (pageName === "blocks" || isBlockMachine());
+  mode.disabled = continuing;
+  tauInput.disabled = !!blockRun || mode.value !== "generation";
+  byId("response-field").hidden = mode.value !== "generation";
   const blocked = mode.value === "condenser";
-  byId("restore-flow").hidden = solved;
-  discharge.disabled = slider.disabled = blocked || solved;
-  byId("settings").querySelector("button.run").hidden = solved;
+  const pumpLocked = continuing && mode.value === "pumping";
+  byId("advance-3d").hidden = !isBlockMachine();
+  byId("advance-3d").textContent = `Avanzar +${timelineDuration.value} s desde ${format(clock)} s`;
+  byId("restore-flow").textContent = continuing ? "Volver al caudal inicial" : "Referencia del modo";
+  byId("restore-flow").hidden = solved || pumpLocked || blocked;
+  discharge.disabled = slider.disabled = blocked || solved || pumpLocked;
+  byId("settings").querySelector("button[type=submit]").hidden = solved || isBlockMachine();
   document.querySelector('label[for="discharge"]').textContent = solved
     ? "Caudal calculado · m³/s" : "Caudal solicitado · m³/s";
   const estimate =
@@ -124,6 +135,10 @@ function flowSettings() {
       : discharge.value
         ? "Consigna manual · generación"
         : "Referencia de potencia · 100 MW";
+  if (continuing && mode.value === "generation") {
+    byId("flow-note").textContent = `El cambio se aplica a los ${format(clock)} s. Reiniciá el reloj para cambiar el modo o τ.`;
+  }
+  if (pumpLocked) byId("flow-note").textContent = "Bombeo fijo. Los cambios porcentuales son solo ensayos ilustrativos.";
   if (solved) byId("flow-note").textContent = "Intersección a 300 rpm. Editá la conducción en Despacho.";
   byId("apply-interval").hidden = !(
     ["interval", "day"].includes(source) &&
@@ -139,7 +154,8 @@ slider.oninput = () => {
 };
 discharge.oninput = flowSettings;
 byId("restore-flow").onclick = () => {
-  discharge.value = "";
+  discharge.value = blockRun && (pageName === "blocks" || isBlockMachine())
+    ? Math.abs(blockRun.data.series.flow[0]) : "";
   flowSettings();
 };
 mode.addEventListener("change", () => {
@@ -250,7 +266,7 @@ function refreshState() {
     power = result.series.active[i];
     time = result.series.time[i];
     label = activeLabel;
-    requested = result.dispatch_interval?.requested_flow_m3s ?? result.series.flow[0];
+    requested = result.dispatch_interval?.requested_flow_m3s ?? result.series.requested_flow[i];
     unitSample.max = operatingSample.max;
     unitSample.value = i;
   } else return;
@@ -274,7 +290,14 @@ byId("inspect-sample").onclick = () => {
 inspectSecond.oninput = () => {
   if (inspectSecond.validity.valid) byId("day-minute").value = inspectSecond.value || 450;
 };
-operatingSample.addEventListener("input", refreshState);
+operatingSample.addEventListener("input", () => {
+  if (blockRun && blockRun.data === result) {
+    blockRun.sample = operatingSample.valueAsNumber;
+    marker = blockRun.sample;
+    draw();
+  }
+  refreshState();
+});
 unitSample.oninput = () => {
   const active = source === "moves" ? moveSample : operatingSample;
   active.value = unitSample.value;

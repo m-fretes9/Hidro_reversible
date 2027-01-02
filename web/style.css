@@ -253,3 +253,12 @@ body:has([data-page=blocks][aria-current]) #parameters { order:2; }
 #pipe-check p, #pipe-errors { margin:8px 0 0; }
 #pipe-errors { padding-left:18px; line-height:1.7; }
 #pipe-check a { color:#8fd4ff; }
+
+#block-flow { margin-top:14px; }
+#block-flow output { color:var(--mint); font-variant-numeric:tabular-nums; }
+#block-flow .signal { margin-top:4px; }
+#block-flow .plot { height:145px; }
+#block-flow small, #response-field small { color:var(--muted); line-height:1.4; }
+#response-field input { margin-bottom:5px; }
+#settings #advance-3d { margin:4px 0; background:var(--mint); color:#0a2525; font-weight:700; padding:10px; }
+#timeline-status { color:var(--mint); }

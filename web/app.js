@@ -6,7 +6,7 @@ const mode = byId("mode");
 const eventInput = byId("event");
 const step = byId("step");
 const signal = byId("signal");
-const charts = Array.from(document.querySelectorAll("#temporal-response .plot"), (plot) => {
+const charts = Array.from(document.querySelectorAll("#temporal-response .plot:not(#block-flow .plot)"), (plot) => {
   const canvas = plot.querySelector("canvas");
   return { canvas, context: canvas.getContext("2d"), cursor: plot.querySelector("output") };
 });
@@ -100,7 +100,7 @@ function drawChart(chart) {
   context.beginPath();
   context.moveTo(x(time[0]), y(values[0]));
   for (let i = 1; i < time.length; i += 1) {
-    if (eventTimes.has(time[i]) && seriesKey === "flow") {
+    if (eventTimes.has(time[i]) && seriesKey === "flow" && !result.flow_tau_s) {
       context.lineTo(x(time[i]), y(values[i - 1]));
     }
     context.lineTo(x(time[i]), y(values[i]));
@@ -128,6 +128,7 @@ function drawChart(chart) {
 
 function draw() {
   if (result) charts.forEach(drawChart);
+  if (typeof drawBlockFlow === "function") drawBlockFlow();
 }
 
 function updateResults(data, label, eventLabel) {
@@ -156,7 +157,7 @@ function updateResults(data, label, eventLabel) {
     time: "tiempo_s", active: "P_MW", reactive: "Q_MVAr", speed: "velocidad_pu",
     excitation: "excitacion_pu", terminal: "V_terminal_pu", grid_voltage: "V_red_pu",
     grid_frequency: "f_red_Hz", hydraulic_torque: "par_hidraulico_Nm",
-    electromagnetic_torque: "par_electromagnetico_Nm", angle: "angulo_grados", flow: "caudal_m3_s", current: "corriente_pu",
+    electromagnetic_torque: "par_electromagnetico_Nm", angle: "angulo_grados", flow: "caudal_m3_s", requested_flow: "caudal_solicitado_m3_s", current: "corriente_pu",
   };
   const rows = data.series.time.map((_, index) => Object.keys(columns).map((key) => data.series[key][index]).join(","));
   csvUrl = URL.createObjectURL(new Blob([[Object.values(columns).join(","), ...rows].join("\n")], { type: "text/csv" }));
@@ -172,6 +173,7 @@ function updateResults(data, label, eventLabel) {
 
 function readSimulationSettings() {
   const spec = Object.fromEntries(new FormData(form));
+  spec.mode = mode.value;
   for (const input of form.querySelectorAll('input[type="number"]')) {
     if (input.name) spec[input.name] = input.valueAsNumber;
   }
@@ -242,6 +244,10 @@ compareButton.addEventListener("click", async () => {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (pageName === "blocks" || isBlockMachine()) {
+    timelineForm.requestSubmit();
+    return;
+  }
   const status = byId("status");
   const button = form.querySelector("button.run");
   const spec = readSimulationSettings();
@@ -289,7 +295,7 @@ for (const chart of charts) {
     draw();
   });
   chart.canvas.addEventListener("pointerleave", () => {
-    marker = undefined;
+    marker = blockRun?.data === result ? operatingSample.valueAsNumber : undefined;
     draw();
   });
 }

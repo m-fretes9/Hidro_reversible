@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Hidráulica reversible · Simulador</title>
-  <link rel="stylesheet" href="style.css?v=12">
-  <script defer src="operation.js?v=12"></script>
-  <script defer src="app.js?v=12"></script>
-  <script defer src="dispatch.js?v=12"></script>
-  <script defer src="timeline.js?v=12"></script>
-  <script defer src="unit.js?v=12"></script>
-  <script defer src="workspace.js?v=12"></script>
-  <script defer src="expand.js?v=12"></script>
+  <link rel="stylesheet" href="style.css?v=13">
+  <script defer src="operation.js?v=13"></script>
+  <script defer src="app.js?v=13"></script>
+  <script defer src="dispatch.js?v=13"></script>
+  <script defer src="timeline.js?v=13"></script>
+  <script defer src="unit.js?v=13"></script>
+  <script defer src="workspace.js?v=13"></script>
+  <script defer src="expand.js?v=13"></script>
 </head>
 <body>
   <header class="site-header">
@@ -59,6 +59,7 @@
           </div>
           <button type="button" id="restore-flow" class="secondary">Referencia del modo</button>
           <button type="button" class="secondary" hidden id="apply-interval">Actualizar punto horario</button>
+          <button id="advance-3d" type="button" class="secondary" hidden>Avanzar bloque</button>
           <p id="flow-note"></p>
           <p id="flow-result"></p>
           </div>
@@ -111,13 +112,18 @@
         <details data-show="blocks" class="timeline-controls" open>
           <summary>Simulación por tramos</summary>
           <form id="timeline-form">
+            <button class="run" type="submit" id="timeline-run">Ejecutar +10 s</button>
             <label for="timeline-duration">Avance por ejecución (s)</label>
             <input id="timeline-duration" type="number" min="1" max="60" step="1" value="10" required>
+            <div id="response-field">
+              <label for="flow-tau">Respuesta del distribuidor · τ (s)</label>
+              <input id="flow-tau" type="number" min="0" max="30" step="any" required value="0">
+              <small>0 aplica un escalón. De 0,05 a 30 s aplica un retardo ilustrativo de primer orden.</small>
+            </div>
             <label for="timeline-events">Perturbaciones programadas</label>
             <textarea id="timeline-events" rows="3" maxlength="1750" aria-describedby="timeline-help">2 tension -3
 12 frecuencia -0.15</textarea>
-            <p id="timeline-help">Una línea por evento: instante en s, tensión o caudal en %, frecuencia en Hz. Usa tension, frecuencia o caudal. Cada desvío respecto a la referencia persiste hasta el siguiente cambio de esa variable.</p>
-            <button class="run" type="submit" id="timeline-run">Ejecutar +10 s</button>
+            <p id="timeline-help">Tiempo en s y cambio persistente. Usá tension o caudal en %, frecuencia en Hz o consigna en m³/s al generar. Ejemplo 10 consigna 22.</p>
             <button class="secondary" type="button" id="timeline-pause" disabled>Pausar avance</button>
             <button class="secondary" type="button" id="timeline-reset">Reiniciar reloj</button>
             <p id="timeline-status" role="status">Reloj: 0 s</p>
@@ -148,6 +154,15 @@
         <section class="panel response" id="temporal-response" data-show="run blocks">
           <div class="chart-header">
             <div><h2 id="chart-title" tabindex="-1">Respuesta temporal</h2><p id="scenario">—</p></div>
+          </div>
+          <div id="block-flow" hidden>
+            <label for="block-sample">Muestra común · <output id="block-reading"></output></label>
+            <input id="block-sample" type="range" min="0" max="0" value="0">
+            <section class="signal">
+              <h3>Caudal de la unidad</h3>
+              <div class="plot"><canvas id="block-flow-plot" role="img" aria-label="Caudal solicitado y efectivo en m³/s"></canvas></div>
+              <small>Verde · efectivo. Naranja · consigna. Línea vertical · muestra elegida.</small>
+            </section>
           </div>
           <div class="chart-grid">
             <section class="signal"><h3>Potencia activa</h3><div class="plot"><canvas data-signal="active" role="img" aria-label="Potencia activa"></canvas><output class="cursor" hidden></output></div></section>
@@ -239,7 +254,7 @@
         </section>
         <section class="panel response" data-show="diagram" aria-labelledby="unit-title">
           <h2 id="unit-title">Unidad y sistema de excitación</h2>
-          <img class="unit-diagram" src="unit-diagram.svg?v=12" alt="Circuito hidráulico azul, eje y circuito eléctrico negro. Los bornes realimentan el AVR y el excitador alimenta el campo.">
+          <img class="unit-diagram" src="unit-diagram.svg?v=13" alt="Circuito hidráulico azul, eje y circuito eléctrico negro. Los bornes realimentan el AVR y el excitador alimenta el campo.">
           <p>Válvula y distribuidor representados de forma esquemática. El modelo usa un eje rígido. En Despacho podés calcular el caudal de bombeo con una conducción ilustrativa.</p>
           <p id="unit-flow" class="unit-flow"></p>
         </section>

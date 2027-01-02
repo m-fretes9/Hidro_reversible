@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Hidráulica reversible · Simulador</title>
-  <link rel="stylesheet" href="style.css?v=10">
-  <script defer src="operation.js?v=10"></script>
-  <script defer src="app.js?v=10"></script>
-  <script defer src="dispatch.js?v=10"></script>
-  <script defer src="timeline.js?v=10"></script>
-  <script defer src="unit.js?v=10"></script>
-  <script defer src="workspace.js?v=10"></script>
-  <script defer src="expand.js?v=10"></script>
+  <link rel="stylesheet" href="style.css?v=13">
+  <script defer src="operation.js?v=13"></script>
+  <script defer src="app.js?v=13"></script>
+  <script defer src="dispatch.js?v=13"></script>
+  <script defer src="timeline.js?v=13"></script>
+  <script defer src="unit.js?v=13"></script>
+  <script defer src="workspace.js?v=13"></script>
+  <script defer src="expand.js?v=13"></script>
 </head>
 <body>
   <header class="site-header">
@@ -59,6 +59,7 @@
           </div>
           <button type="button" id="restore-flow" class="secondary">Referencia del modo</button>
           <button type="button" class="secondary" hidden id="apply-interval">Actualizar punto horario</button>
+          <button id="advance-3d" type="button" class="secondary" hidden>Avanzar bloque</button>
           <p id="flow-note"></p>
           <p id="flow-result"></p>
           </div>
@@ -111,13 +112,18 @@
         <details data-show="blocks" class="timeline-controls" open>
           <summary>Simulación por tramos</summary>
           <form id="timeline-form">
+            <button class="run" type="submit" id="timeline-run">Ejecutar +10 s</button>
             <label for="timeline-duration">Avance por ejecución (s)</label>
             <input id="timeline-duration" type="number" min="1" max="60" step="1" value="10" required>
+            <div id="response-field">
+              <label for="flow-tau">Respuesta del distribuidor · τ (s)</label>
+              <input id="flow-tau" type="number" min="0" max="30" step="any" required value="0">
+              <small>0 aplica un escalón. De 0,05 a 30 s aplica un retardo ilustrativo de primer orden.</small>
+            </div>
             <label for="timeline-events">Perturbaciones programadas</label>
             <textarea id="timeline-events" rows="3" maxlength="1750" aria-describedby="timeline-help">2 tension -3
 12 frecuencia -0.15</textarea>
-            <p id="timeline-help">Una línea por evento: instante en s, tensión o caudal en %, frecuencia en Hz. Usa tension, frecuencia o caudal. Cada desvío respecto a la referencia persiste hasta el siguiente cambio de esa variable.</p>
-            <button class="run" type="submit" id="timeline-run">Ejecutar +10 s</button>
+            <p id="timeline-help">Tiempo en s y cambio persistente. Usá tension o caudal en %, frecuencia en Hz o consigna en m³/s al generar. Ejemplo 10 consigna 22.</p>
             <button class="secondary" type="button" id="timeline-pause" disabled>Pausar avance</button>
             <button class="secondary" type="button" id="timeline-reset">Reiniciar reloj</button>
             <p id="timeline-status" role="status">Reloj: 0 s</p>
@@ -148,6 +154,15 @@
         <section class="panel response" id="temporal-response" data-show="run blocks">
           <div class="chart-header">
             <div><h2 id="chart-title" tabindex="-1">Respuesta temporal</h2><p id="scenario">—</p></div>
+          </div>
+          <div id="block-flow" hidden>
+            <label for="block-sample">Muestra común · <output id="block-reading"></output></label>
+            <input id="block-sample" type="range" min="0" max="0" value="0">
+            <section class="signal">
+              <h3>Caudal de la unidad</h3>
+              <div class="plot"><canvas id="block-flow-plot" role="img" aria-label="Caudal solicitado y efectivo en m³/s"></canvas></div>
+              <small>Verde · efectivo. Naranja · consigna. Línea vertical · muestra elegida.</small>
+            </section>
           </div>
           <div class="chart-grid">
             <section class="signal"><h3>Potencia activa</h3><div class="plot"><canvas data-signal="active" role="img" aria-label="Potencia activa"></canvas><output class="cursor" hidden></output></div></section>
@@ -203,7 +218,7 @@
             </section>
             <section class="signal"><h3>Operación hidráulica H–Q</h3>
               <div class="plot"><canvas id="hq-plot" role="img"></canvas></div><p id="hq-reading"></p>
-              <small>Isopotencia del eje al rendimiento constante y línea de salto prescrito. Curvas características de máquina y conducción pendientes.</small>
+              <small id="hq-guide">Isopotencia del eje al rendimiento constante y línea de salto prescrito. Curvas características de máquina y conducción pendientes.</small>
             </section>
           </div>
           <details id="pq-reference">
@@ -220,7 +235,7 @@
             <p>Los límites de este caso son independientes de la unidad simulada de 125 MVA. <a href="https://doi.org/10.1016/j.softx.2026.102645">Fuente</a></p>
           </details>
           <div id="pump-reference" hidden>
-            <p class="notice">Caudal ilustrativo a velocidad fija. La unidad de 2,32 m y 300 rpm usa una consigna o potencia de referencia. El ensayo corresponde a otro rodete. Falta la curva propia de bomba y conducción.</p>
+            <p class="notice" id="pump-method">Caudal ilustrativo a velocidad fija. La unidad de 2,32 m y 300 rpm usa una consigna o potencia de referencia. El ensayo corresponde a otro rodete. Falta la curva propia de bomba y conducción.</p>
             <details><summary>Comprobación de la figura 8</summary><p id="replica"></p></details>
             <h3>Referencia de bombeo · rodete B</h3>
             <p>Dos cortes del ensayo de Liu, Zhao y Guan. El naranja indica la muestra simulada en la curva de presión y la lectura al mismo caudal adimensional en la curva de eficiencia. <a href="https://doi.org/10.1088/1755-1315/163/1/012013">Ver figura 8</a></p>
@@ -239,8 +254,8 @@
         </section>
         <section class="panel response" data-show="diagram" aria-labelledby="unit-title">
           <h2 id="unit-title">Unidad y sistema de excitación</h2>
-          <img class="unit-diagram" src="unit-diagram.svg?v=10" alt="Circuito hidráulico azul, eje y circuito eléctrico negro. Los bornes realimentan el AVR y el excitador alimenta el campo.">
-          <p>Válvula y distribuidor representados de forma esquemática. El modelo usa caudal prescrito y eje rígido.</p>
+          <img class="unit-diagram" src="unit-diagram.svg?v=13" alt="Circuito hidráulico azul, eje y circuito eléctrico negro. Los bornes realimentan el AVR y el excitador alimenta el campo.">
+          <p>Válvula y distribuidor representados de forma esquemática. El modelo usa un eje rígido. En Despacho podés calcular el caudal de bombeo con una conducción ilustrativa.</p>
           <p id="unit-flow" class="unit-flow"></p>
         </section>
         <section class="panel response" data-show="machine">
@@ -248,6 +263,7 @@
             <label for="day-minute">Segundo del intervalo <output id="day-time"></output></label>
             <input id="day-minute" type="range" min="0" max="899" step="1" value="450">
           </div>
+          <button id="inspect-sample" type="button" hidden class="secondary">Ver este segundo en las curvas</button>
           <label for="unit-sample" id="sample-label">Muestra activa</label>
           <input type="range" id="unit-sample" min="0" step="1" value="0">
           <details id="unit-view" open>
@@ -286,24 +302,48 @@
               <div><label for="dispatch-lower">Volumen inferior inicial (m³)</label><input id="dispatch-lower" name="lower_m3" type="number" min="0" max="800000" value="400000" step="any" required></div>
             </div>
             <p>Capacidad ilustrativa de cada embalse: 800 000 m³. Se usa el salto y los rendimientos del formulario de la bomba-turbina.</p>
+            <fieldset id="pump-methods">
+              <legend>Conducción de la unidad · 300 rpm</legend>
+              <label><input id="solve-pump" type="checkbox"> Calcular por intersección bomba–conducción</label>
+              <div id="pipe-data" hidden>
+                <p>Ensayo ilustrativo de bombeo · curva de Liu a 13° escalada a 2,32 m. El salto inicial se toma como estático. Dejá las líneas de bombeo sin consigna.</p>
+                <label><input id="generation-losses" type="checkbox" disabled> Usar la misma tubería al generar y restar pérdidas del salto</label>
+                <div class="pipe-grid">
+                  <label>Longitud (m)<input type="number" id="pipe-length" min="1" max="50000" step="any" value="7500" required disabled></label>
+                  <label>Diámetro interior (m)<input type="number" id="pipe-diameter" min="0.5" max="12" step="any" value="3" required disabled></label>
+                  <label>Factor de Darcy (adim.)<input type="number" id="pipe-friction" min="0.005" max="0.1" step="any" value="0.02" required disabled></label>
+                </div>
+              </div>
+            </fieldset>
             <button class="run" type="submit">Evaluar programa</button>
           </form>
           </details>
           <p id="dispatch-status" role="status"></p>
           <div id="dispatch-result" hidden>
+            <details id="pipe-check" hidden>
+              <summary>Comprobación de pérdidas en otra instalación</summary>
+              <p>Se ajustó la ley cuadrática a siete ensayos de <a href="https://doi.org/10.1088/1755-1315/1037/1/012043" target="_blank" rel="noopener">Zhou et al. (2022), tabla 4</a>. Los tres restantes permiten comprobar el ajuste. La unidad simulada conserva los parámetros del formulario.</p>
+              <p id="pipe-fit"></p>
+              <ul id="pipe-errors"></ul>
+            </details>
             <button id="dispatch-export" type="button" class="secondary">Descargar CSV del despacho</button>
             <form id="dispatch-inspect">
               <label for="dispatch-interval">Intervalo en servicio</label>
               <select id="dispatch-interval" required></select>
               <button class="run" type="submit">Simular intervalo en las curvas</button>
-              <p>Usa el caudal en servicio y el salto medio del intervalo para simular una caída de tensión del 3 %.</p>
+              <div class="instant-row">
+                <label for="inspect-second">Segundo del intervalo</label>
+                <input id="inspect-second" type="number" min="0" max="899" step="1" placeholder="Media">
+                <span>Dejá vacío para usar la media en servicio. Perturbación de tensión de −3 %.</span>
+              </div>
+              <p id="system-summary" hidden></p>
               <p id="dispatch-inspect-status" role="status"></p>
             </form>
             <div class="chart-grid">
               <section class="signal"><h3>Potencia neta</h3><div class="plot"><canvas id="dispatch-power" role="img" aria-label="Potencia activa de generación y consumo en MW"></canvas></div><p>Verde · trayectoria. Gris · media de 15 min.</p></section>
-              <section class="signal"><h3>Caudal pedido y efectivo</h3><div class="plot"><canvas id="dispatch-flow" role="img" aria-label="Caudal pedido y efectivo en metros cúbicos por segundo"></canvas></div><p>Naranja · consigna media. Gris · media efectiva. Verde · trayectoria.</p></section>
+              <section class="signal"><h3>Caudal pedido y efectivo</h3><div class="plot"><canvas id="dispatch-flow" role="img" aria-label="Caudal pedido y efectivo en metros cúbicos por segundo"></canvas></div><p>Naranja · consigna o referencia media. Gris · media efectiva. Verde · trayectoria.</p></section>
               <section class="signal"><h3>Volúmenes de embalse</h3><div class="plot"><canvas id="dispatch-volume" role="img" aria-label="Volúmenes de los dos embalses en miles de metros cúbicos"></canvas></div><p>Verde: superior. Naranja: inferior.</p></section>
-              <section class="signal"><h3>Salto neto</h3><div class="plot"><canvas id="dispatch-head" role="img" aria-label="Salto neto en metros"></canvas></div></section>
+              <section class="signal"><h3>Salto hidráulico</h3><div class="plot"><canvas id="dispatch-head" role="img" aria-label="Salto en metros"></canvas></div><p id="head-legend" hidden>Verde · salto estático. Naranja · altura de bombeo. Azul · salto neto al generar.</p></section>
             </div>
             <details>
               <summary>Modos e intervalos</summary>
